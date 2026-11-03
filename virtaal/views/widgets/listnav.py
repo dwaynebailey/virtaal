@@ -99,8 +99,6 @@ class ListNavigator(Gtk.HBox):
     # METHODS #
     def move_state(self, offset):
         """@returns: Whether the selection moved."""
-        # XXX: Adapted from ActivityEntry._on_key_press_event
-        #      (from the hamster-applet project)
         model, itr = self.tvw_items.get_selection().get_selected()
         current = model.get_path(itr)[0]
         i = current + offset
