@@ -554,7 +554,7 @@ def _write_unsaved_copy(store, filename, member, source_lang, target_lang):
     for n in range(1, 1000):
         path = os.path.join(folder, prefix + ('-%d' % n if n > 1 else '') + ext)
         try:
-            copy = open(path, 'xb')
+            copy = open(path, 'xb')  # noqa: SIM115
         except FileExistsError:
             continue
         break
