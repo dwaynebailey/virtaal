@@ -1,4 +1,4 @@
-# -*- mode: python ; coding: utf-8 -*-
+# -*- mode: python -*-
 # PyInstaller spec for the Linux AppImage. Run via build_appimage.sh.
 # The parts shared with the other specs are in
 # devsupport/packaging/pyinstaller_common.py.
