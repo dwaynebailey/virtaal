@@ -14,6 +14,8 @@ from gi.repository import Gdk, Gtk
 from virtaal.controllers.placeablescontroller import PlaceablesController
 from virtaal.test.test_scaffolding import TestScaffolding
 
+_NO_MODIFIERS = Gdk.ModifierType(0)
+
 
 def _source_exists(source_id):
     from gi.repository import GLib
@@ -517,7 +519,7 @@ class _PluralStateKeys(_StateKeysScaffolding):
         forms = self._forms()
         self._press(Gdk.ModifierType.CONTROL_MASK, form=0)
         assert self.changes == [1]
-        for form in range(1, forms - 1):
+        for _form in range(1, forms - 1):
             self._press(Gdk.ModifierType.CONTROL_MASK)
         self._assert_in_form(5, forms - 1)
         target = self.view.targets[forms - 1]
@@ -628,7 +630,7 @@ class TestStateButtons(_PluralStateKeys):
             Gtk.main_do_event(event)
         _settle()
 
-    def _key(self, keyval, state=Gdk.ModifierType(0)):
+    def _key(self, keyval, state=_NO_MODIFIERS):
         event = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
         event.key.keyval = keyval
         event.key.state = state

@@ -14,6 +14,8 @@ from translate.storage import pypo
 
 from virtaal.controllers.placeablescontroller import PlaceablesController
 
+_NO_MODIFIERS = Gdk.ModifierType(0)
+
 
 def _settle(seconds=0.2):
     deadline = time.monotonic() + seconds
@@ -42,7 +44,7 @@ class TestUnitViewEnter(TestScaffolding):
         self.window.remove(self.view)
         self.window.destroy()
 
-    def _press(self, keyval, state=Gdk.ModifierType(0)):
+    def _press(self, keyval, state=_NO_MODIFIERS):
         # Through the window, as GTK delivers it: key bindings match the
         # hardware keycode, not the keyval.
         event = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
