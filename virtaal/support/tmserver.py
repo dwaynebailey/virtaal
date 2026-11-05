@@ -106,6 +106,7 @@ class TMServer:
         target_lang=None,
         token=None,
         allowed_hosts=None,
+        abstract=True,
     ) -> None:
         """C{token}: when set, every request must send it in
         L{TOKEN_HEADER}. C{allowed_hosts}: when set, a request's Host
@@ -113,7 +114,7 @@ class TMServer:
         if not isinstance(tmdbfile, str):
             tmdbfile = tmdbfile.decode(sys.getfilesystemencoding())
 
-        self.tmdb = tmdb.TMDB(tmdbfile, max_candidates, min_similarity, max_length)
+        self.tmdb = tmdb.TMDB(tmdbfile, max_candidates, min_similarity, max_length, abstract)
         self.token = token
         self.allowed_hosts = None if allowed_hosts is None else {h.lower() for h in allowed_hosts}
 
@@ -347,6 +348,12 @@ def build_parser() -> ArgumentParser:
         help="Maximum string length",
     )
     parser.add_argument(
+        "--raw-quality",
+        action="store_false",
+        dest="abstract",
+        help="match and score on the raw text, not past placeables and accelerators",
+    )
+    parser.add_argument(
         "--debug",
         action="store_true",
         dest="debug",
@@ -387,6 +394,7 @@ def main() -> None:
         target_lang=args.target_lang,
         token=token,
         allowed_hosts=allowed_hosts,
+        abstract=args.abstract,
     )
     logger.info("Starting server, listening on port %s", args.port)
     try:
