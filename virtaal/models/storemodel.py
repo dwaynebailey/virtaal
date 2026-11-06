@@ -101,10 +101,10 @@ class StoreModel(BaseModel):
     _unit_positions = None
 
     # INITIALIZERS #
-    def __init__(self, fileobj, controller, fill_stats_cache=True):
+    def __init__(self, fileobj, controller, fill_stats_cache=True, template=None, language=None):
         super().__init__()
         self.controller = controller
-        self.load_file(fileobj, fill_stats_cache)
+        self.load_file(fileobj, fill_stats_cache, template, language)
 
     # SPECIAL METHODS #
     def __getitem__(self, index):
@@ -169,6 +169,8 @@ class StoreModel(BaseModel):
         return True
 
     def get_store_type(self):
+        if self.pair is not None:
+            return self.pair.name
         return self._trans_store.Name
 
     def get_unit(self, index):
@@ -206,7 +208,7 @@ class StoreModel(BaseModel):
         """Return totals for word and string counts."""
         if not self.filename:
             return {}
-        if not os.path.isfile(self.filename):
+        if not self._cached():
             return self.get_live_stats_totals()
         from virtaal.support import statsdb, statsworker
 
@@ -233,7 +235,9 @@ class StoreModel(BaseModel):
         return totals
 
     # METHODS #
-    def load_file(self, fileobj, fill_stats_cache=True):
+    def load_file(self, fileobj, fill_stats_cache=True, template=None, language=None):
+        """Open C{fileobj}; a monolingual file opens paired with its
+        C{template}, in C{language} if given."""
         # Adapted from Document.__init__()
         filename = fileobj
         if isinstance(filename, str):
@@ -257,9 +261,16 @@ class StoreModel(BaseModel):
         import logging
 
         logging.info('Loading file %s' % (filename))
-        from translate.storage import factory
+        self.pair = None
+        if template:
+            from .monolingual import MonolingualPair
 
-        self._set_units(factory.getobject(fileobj), [])
+            self.pair = MonolingualPair(filename, template, language)
+            self._set_units(self.pair.store, [])
+        else:
+            from translate.storage import factory
+
+            self._set_units(factory.getobject(fileobj), [])
         self.filename = filename
         self._checker = None
         self.checks = None
@@ -284,18 +295,22 @@ class StoreModel(BaseModel):
         self._trans_store.serialize(fileobj)
 
     def save_file(self, filename=None):
-        # ttk's save() truncates the file before a format that can't be
-        # written (Qt .qm) raises, so fail before touching it.
-        self._check_writable()
-        self._update_header()
         if filename is None:
             filename = self.filename
-        if filename == _NO_FILENAME:
-            self._trans_store.save()
+        if self.pair is not None:
+            # The working store's header isn't written anywhere.
+            self.pair.save(filename)
         else:
-            from virtaal.support.storesave import save_store
+            # ttk's save() truncates the file before a format that can't be
+            # written (Qt .qm) raises, so fail before touching it.
+            self._check_writable()
+            self._update_header()
+            if filename == _NO_FILENAME:
+                self._trans_store.save()
+            else:
+                from virtaal.support.storesave import save_store
 
-            save_store(self._trans_store, filename)
+                save_store(self._trans_store, filename)
         self.filename = filename
         self._edited_units = set()
         self.update_stats()
@@ -310,8 +325,13 @@ class StoreModel(BaseModel):
         except Exception:
             pass
 
+    def _cached(self):
+        """Whether the stats cache can read the file on disk: it can't
+        read the pairing of a monolingual file."""
+        return self.pair is None and os.path.isfile(self.filename)
+
     def _fill_stats_cache(self):
-        if os.path.isfile(self.filename):
+        if self._cached():
             from virtaal.support import statsworker
 
             statsworker.fill_in_background(self.filename)
@@ -374,7 +394,7 @@ class StoreModel(BaseModel):
         else:
             self._checker = checker
 
-        if not os.path.isfile(filename):
+        if not os.path.isfile(filename) or self.pair is not None:
             checks = {}
             edited_units = range(len(self))
         else:
@@ -438,7 +458,7 @@ class StoreModel(BaseModel):
         oldfileobj = self._trans_store.fileobj
 
         # get a copy of old stats before we convert
-        if os.path.isfile(oldfilename):
+        if self._cached():
             from translate.filters import checks
 
             statsworker.wait()
