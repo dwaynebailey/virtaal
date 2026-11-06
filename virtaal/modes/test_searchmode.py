@@ -2091,7 +2091,8 @@ def _search_mode_for(text, regex):
     store = pypo.pofile.parsestring(b'msgid "Open file"\nmsgstr "Maak oop"\n')
     mode = SearchMode.__new__(SearchMode)
     mode.MAX_RESULTS = 200
-    mode.ent_search = SimpleNamespace(get_text=lambda: text)
+    mode.tooltips = []
+    mode.ent_search = SimpleNamespace(get_text=lambda: text, set_tooltip_text=mode.tooltips.append)
     mode.chk_casesensitive = SimpleNamespace(get_active=lambda: False)
     mode.chk_regex = SimpleNamespace(get_active=lambda: regex)
     mode.storecursor = SimpleNamespace(model=_FakeStoreModel(store.units), index=0, indices=None)
@@ -2140,6 +2141,20 @@ def test_update_search_stops_a_regular_expression_that_takes_too_long(monkeypatc
     assert 'stopped after 1 seconds' in caplog.text
 
 
+def test_update_search_says_why_a_regular_expression_is_invalid(monkeypatch):
+    # #4356
+    from virtaal.modes import searchmode
+
+    monkeypatch.setattr(searchmode.GLib, 'idle_add', lambda *a: None)
+    mode = _search_mode_for('fi(le', regex=True)
+
+    mode.update_search()
+
+    assert mode.tooltips == [
+        'Invalid regular expression: missing ), unterminated subpattern at position 2'
+    ]
+
+
 def test_update_search_finds_a_valid_regular_expression(monkeypatch):
     from virtaal.modes import searchmode
 
@@ -2150,6 +2165,7 @@ def test_update_search_finds_a_valid_regular_expression(monkeypatch):
 
     assert mode.storecursor.indices == [0]
     assert mode.backgrounds == ['base']
+    assert mode.tooltips == [None]
 
 
 # refresh after undo/redo (#4384) #
@@ -2170,7 +2186,9 @@ def _refresh_mode(units, current, text=' asseblief', regex=False):
     mode.storecursor = Cursor(_StoreUnits(units), [])
     mode.MAX_RESULTS = 200
     mode.text = text
-    mode.ent_search = SimpleNamespace(get_text=lambda: mode.text)
+    mode.ent_search = SimpleNamespace(
+        get_text=lambda: mode.text, set_tooltip_text=lambda text: None
+    )
     mode.chk_casesensitive = SimpleNamespace(get_active=lambda: False)
     mode.chk_regex = SimpleNamespace(get_active=lambda: regex)
     mode._match_text_cache = {}
