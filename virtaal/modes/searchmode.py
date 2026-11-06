@@ -614,7 +614,7 @@ class SearchMode(BaseMode):
             if getattr(self, 'matchcursor', None) is not None:
                 self.matchcursor.indices = range(len(self.matches))
 
-    def _highlight_textbox_matches(self, textbox, select_match=True):
+    def _highlight_textbox_matches(self, textbox, select_match=True):  # noqa: C901
         buff = textbox.buffer
 
         # Make sure the 'search_highlight' tag in the textbox's tag table

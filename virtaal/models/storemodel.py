@@ -512,7 +512,7 @@ class StoreModel(BaseModel):
                 default=None,
             )
 
-    def _update_header(self, ask=True):
+    def _update_header(self, ask=True):  # noqa: C901
         """Make sure that headers are complete and update with current time (if applicable).
         With ask=False the translator details are the saved ones, with
         no dialog."""

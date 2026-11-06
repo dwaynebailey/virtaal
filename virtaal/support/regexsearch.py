@@ -59,7 +59,8 @@ def is_risky(pattern, flags=0):
     return _nested(parsed, False)
 
 
-def _nested(subpattern, in_repeat):
+# One case per kind of regular expression node.
+def _nested(subpattern, in_repeat):  # noqa: C901, PLR0911, PLR0912
     for op, av in subpattern:
         name = str(op)
         if name in _REPEATS:
