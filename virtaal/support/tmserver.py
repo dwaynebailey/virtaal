@@ -43,6 +43,7 @@ from virtaal.support import (
     tmdb,
     trados_compat,  # noqa: F401 - applies its patch on import
     ts2_compat,  # noqa: F401 - applies its patch on import
+    xliff2_compat,  # noqa: F401 - applies its patch on import
 )
 from virtaal.support.proxy import is_loopback
 from virtaal.support.tmauth import TOKEN_ENV, TOKEN_HEADER, new_token
