@@ -181,7 +181,8 @@ class Virtaal:
 
     def _install_signal_handlers(self):
         """SIGTERM/SIGHUP (kill, logout, closing the terminal) keep a
-        copy of unsaved edits, then quit without asking; Ctrl+C asks as
+        copy of unsaved edits and the recovery slot, then quit without
+        asking; the next start-up resumes silently. Ctrl+C asks as
         usual. Either way quit() shuts down plugins and the subprocesses
         they launched (e.g. localtm.py's tmserver). GLib.unix_signal_add
         integrates with the main loop, unlike signal.signal() - safe to
@@ -198,6 +199,10 @@ class Virtaal:
                 # The usual prompt, again on the next signal if cancelled.
                 main_controller.quit()
                 return GLib.SOURCE_CONTINUE
+            recovery = getattr(main_controller, 'recovery_controller', None)
+            if recovery is not None:
+                # Kept for a silent resume before the quit would drop it.
+                recovery.end_session('signal')
             main_controller.quit(force=True)
             return GLib.SOURCE_REMOVE
 
