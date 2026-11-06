@@ -177,10 +177,6 @@ class StoreModel(BaseModel):
 
     peek_unit = get_unit
 
-    def index_of(self, unit):
-        """The index of C{unit} itself (not an equal one), or C{None}."""
-        return next((i for i, u in enumerate(self.get_units()) if u is unit), None)
-
     def file_parts(self):
         """(file name, units) of each file."""
         return [(self.get_filename(), self.get_units())]

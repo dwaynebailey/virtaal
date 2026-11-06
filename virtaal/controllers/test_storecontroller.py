@@ -54,7 +54,19 @@ def _fake_storemodel_factory(units):
         def get_units(self):
             return units
 
+        def index_of(self, unit):
+            return _index_of(units, unit)
+
     return _FakeStoreModel
+
+
+def _index_of(units, unit):
+    return next((i for i, u in enumerate(units) if u is unit), None)
+
+
+def _listed(units):
+    """A fake store with these units."""
+    return SimpleNamespace(get_units=lambda: units, index_of=lambda unit: _index_of(units, unit))
 
 
 def _controller():
