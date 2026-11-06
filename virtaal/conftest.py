@@ -486,18 +486,40 @@ def _no_stats_cache_fill(monkeypatch):
 
 
 @pytest.fixture
-def destroy_new_windows():
-    """Destroy the windows a test made. Only for tests with a fresh
-    builder cache, whose windows no other test uses. Each leaked
-    virtaal.ui build keeps a few MB, enough for xdist workers to be
-    OOM-killed in a 2 GB Docker VM (#4555)."""
+def destroy_ui_windows(monkeypatch):
+    """Destroy the windows and menus of the builders the test loaded,
+    except the shared baseview cache's. Left alive, a worker holds
+    thousands, and a test changing the text direction or theme restyles
+    them all: past the timeout, or out of memory."""
     from gi.repository import Gtk
 
-    before = set(Gtk.Window.list_toplevels())
+    from virtaal.views import baseview
+
+    shared = baseview._builders
+    built = []
+    add_from_file = Gtk.Builder.add_from_file
+
+    def recording_add_from_file(builder, filename):
+        built.append(builder)
+        return add_from_file(builder, filename)
+
+    monkeypatch.setattr(Gtk.Builder, 'add_from_file', recording_add_from_file)
     yield
-    for window in Gtk.Window.list_toplevels():
-        if window not in before:
-            window.destroy()
+    cached = [id(builder) for builder in shared.values()]
+    for builder in built:
+        if id(builder) in cached:
+            continue
+        for obj in builder.get_objects():
+            if isinstance(obj, (Gtk.Window, Gtk.Menu)):
+                obj.destroy()
+
+
+@pytest.fixture
+def private_ui_builders(destroy_ui_windows, monkeypatch):
+    """A builder cache of the test's own, its windows destroyed after."""
+    from virtaal.views import baseview
+
+    monkeypatch.setattr(baseview, '_builders', {})
 
 
 def pytest_sessionfinish(session, exitstatus):
