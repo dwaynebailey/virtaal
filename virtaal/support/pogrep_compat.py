@@ -25,6 +25,7 @@ import re
 
 from translate.lang import data
 from translate.tools.pogrep import GrepFilter as _UpstreamGrepFilter
+from translate.tools.pogrep import find_matches
 
 from virtaal.support import regexsearch
 from virtaal.support.regexsearch import SearchTimeout  # noqa: F401
@@ -85,8 +86,6 @@ class GrepFilter(_UpstreamGrepFilter):
 
         # Everything below here is upstream's getmatches(), except that
         # it stops at max_matches instead of raising.
-        from translate.tools.pogrep import find_matches
-
         matches = []
         indexes = []
 
