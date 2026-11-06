@@ -5,7 +5,7 @@
 # later license. See the LICENSE file for a copy of the license and
 # the AUTHORS.md file for copyright and authorship information.
 
-__all__ = ['entry_value', 'forall_widgets', 'keep_one_line', 'one_line']
+__all__ = ['entry_value', 'forall_widgets', 'keep_one_line', 'one_line', 'run_dialog']
 
 import functools
 import re
@@ -59,3 +59,25 @@ def entry_value(entry):
     """What a one-line dialog field holds: its text without surrounding
     space, so a value of only spaces is empty."""
     return one_line(entry.get_text()).strip()
+
+
+def run_dialog(dialog, show_all=False, done=None):
+    """Run C{dialog} modally, then hide it and give the focus back to the
+    window it is transient for. With C{done}, it runs again while
+    C{done(response)} is false.
+
+    @returns: The response."""
+    # present() only raises and focuses a window that is already shown.
+    if show_all:
+        dialog.show_all()
+    else:
+        dialog.show()
+    dialog.present()
+    transient_for = dialog.get_transient_for()
+    response = dialog.run()
+    while done is not None and not done(response):
+        response = dialog.run()
+    dialog.hide()
+    if transient_for is not None:
+        GLib.idle_add(transient_for.present)
+    return response
