@@ -82,7 +82,7 @@ class GrepFilter(_UpstreamGrepFilter):
             }
             strings = sorted(strings)
             spans = regexsearch.find_spans(searchstring, flags, strings)
-            pattern = _FoundSpans(dict(zip(strings, spans)))
+            pattern = _FoundSpans(dict(zip(strings, spans, strict=False)))
 
         # Everything below here is upstream's getmatches(), except that
         # it stops at max_matches instead of raising.

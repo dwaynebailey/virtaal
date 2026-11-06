@@ -79,7 +79,7 @@ def _set_target(self, target):
     if not self.hasplural():
         _set_text(self, node, strings[0] if strings else '')
         return
-    for form, string in zip(forms, strings):
+    for form, string in zip(forms, strings, strict=False):
         _set_text(self, form, string)
     for string in strings[len(forms) :]:
         safely_set_text(etree.SubElement(node, self.namespaced('numerusform')), string or '')

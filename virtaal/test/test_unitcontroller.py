@@ -443,7 +443,7 @@ class TestUnitController(TestScaffolding):
 
     def _switch_theme(self, dark, signal):
         settings = Gtk.Settings.get_default()
-        for name, value in zip(self._THEME_SETTINGS, ('Adwaita', dark)):
+        for name, value in zip(self._THEME_SETTINGS, ('Adwaita', dark), strict=False):
             settings.set_property(name, value)
         self.main_controller.view.main_window.emit(*signal)
 
@@ -474,7 +474,7 @@ class TestUnitController(TestScaffolding):
             palette = theme._inverse_theme if dark else theme._default_theme
             assert calls and calls[-1] == palette['fuzzy_row_bg']
         finally:
-            for name, value in zip(self._THEME_SETTINGS, original):
+            for name, value in zip(self._THEME_SETTINGS, original, strict=False):
                 settings.set_property(name, value)
             self.main_controller.view.main_window.emit('style-updated')
 
@@ -527,7 +527,7 @@ class TestUnitController(TestScaffolding):
                 for key in ('selected_placeable_fg', 'selected_placeable_bg')
             )
         finally:
-            for name, value in zip(self._THEME_SETTINGS, original):
+            for name, value in zip(self._THEME_SETTINGS, original, strict=False):
                 settings.set_property(name, value)
             self.main_controller.view.main_window.emit('style-updated')
 

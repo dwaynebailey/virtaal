@@ -58,7 +58,7 @@ def _qm_parse_utf8_sources(self, input):
     _qm_parse(self, input)
     sources = _sources_as_utf8([unit.source for unit in self.units])
     if sources is not None:
-        for unit, source in zip(self.units, sources):
+        for unit, source in zip(self.units, sources, strict=False):
             unit.source = source
 
 

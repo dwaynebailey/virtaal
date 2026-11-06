@@ -147,7 +147,7 @@ def duplicate_libraries(paths, system, platform=sys.platform):
     file name as another one: two copies loaded, or one loaded twice."""
     paths = [p for p in paths if not _within(p, system, platform)]
     names = [_name(p).lower() for p in paths]
-    return [p for p, name in zip(paths, names) if names.count(name) > 1]
+    return [p for p, name in zip(paths, names, strict=False) if names.count(name) > 1]
 
 
 def spelling_libraries(paths):

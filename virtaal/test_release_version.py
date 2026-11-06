@@ -66,7 +66,7 @@ def test_file_version_grows_with_every_release(release_version):
         "2.0.0",
     ]
     encoded = [release_version.file_version(v) for v in versions]
-    assert all(a < b for a, b in zip(encoded, encoded[1:]))
+    assert all(a < b for a, b in zip(encoded, encoded[1:], strict=False))
 
 
 @pytest.mark.parametrize("ver", ["1.0.0-rc30", "1.0.0-rc", "1.1.0.dev2", "1", "70000.0.0"])

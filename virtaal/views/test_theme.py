@@ -187,7 +187,7 @@ def _over(color, background, alpha):
     c, bg = theme.str_to_rgba(color), theme.str_to_rgba(background)
     mixed = [
         alpha * a + (1 - alpha) * b
-        for a, b in zip((c.red, c.green, c.blue), (bg.red, bg.green, bg.blue))
+        for a, b in zip((c.red, c.green, c.blue), (bg.red, bg.green, bg.blue), strict=False)
     ]
     return '#' + ''.join('%02x' % round(v * 255) for v in mixed)
 

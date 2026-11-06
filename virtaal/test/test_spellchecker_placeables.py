@@ -271,7 +271,7 @@ class TestSpellCheckerPlaceables(TestScaffolding):
         self.plugin = self._start(monkeypatch, self.main_controller)
         original = [settings.get_property(name) for name in self._THEME_SETTINGS]
         try:
-            for name, value in zip(self._THEME_SETTINGS, ('Adwaita', dark)):
+            for name, value in zip(self._THEME_SETTINGS, ('Adwaita', dark), strict=False):
                 settings.set_property(name, value)
             while Gtk.events_pending():
                 Gtk.main_iteration_do(False)
@@ -282,7 +282,7 @@ class TestSpellCheckerPlaceables(TestScaffolding):
                 _underline(textbox) == theme.str_to_rgba(palette['spelling_underline']).to_string()
             )
         finally:
-            for name, value in zip(self._THEME_SETTINGS, original):
+            for name, value in zip(self._THEME_SETTINGS, original, strict=False):
                 settings.set_property(name, value)
             main_window.emit('style-updated')
             self.plugin.destroy()

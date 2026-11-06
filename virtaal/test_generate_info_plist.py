@@ -70,7 +70,7 @@ def test_bundle_version_grows_with_every_release(generate_info_plist):
     for bundle in encoded:
         assert BUNDLE_VERSION.match(bundle) and len(bundle) <= 18
     as_tuples = [tuple(int(n) for n in bundle.split(".")) for bundle in encoded]
-    assert all(a < b for a, b in zip(as_tuples, as_tuples[1:]))
+    assert all(a < b for a, b in zip(as_tuples, as_tuples[1:], strict=False))
 
 
 @pytest.mark.parametrize(

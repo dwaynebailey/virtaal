@@ -1037,7 +1037,7 @@ def test_copy_original_applies_punctuation_translation_when_it_differs():
 def _start_editing_view(focused_unit, focused_target_n, visible=(True, True)):
     view = UnitView.__new__(UnitView)
     view._widgets = {'targets': [_FakeTextbox() for _ in visible]}
-    for target, shown in zip(view.targets, visible):
+    for target, shown in zip(view.targets, visible, strict=False):
         target.get_parent = lambda shown=shown: SimpleNamespace(
             props=SimpleNamespace(visible=shown)
         )

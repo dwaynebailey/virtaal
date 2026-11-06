@@ -257,7 +257,7 @@ def wcag_contrast_ratio(c1, c2):
         c = str_to_rgba(c)
         return sum(
             weight * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4)
-            for weight, v in zip((0.2126, 0.7152, 0.0722), (c.red, c.green, c.blue))
+            for weight, v in zip((0.2126, 0.7152, 0.0722), (c.red, c.green, c.blue), strict=False)
         )
 
     l1, l2 = sorted((luminance(c1), luminance(c2)), reverse=True)
