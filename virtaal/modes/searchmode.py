@@ -83,6 +83,10 @@ class SearchMode(BaseMode):
     SEARCH_DELAY = 500
     _timed_out_search = None
 
+    # id(match) -> the store index of its unit.
+    _match_indices = {}
+    _file_loaded = None
+
     # INITIALIZERS #
     def __init__(self, controller):
         """Constructor.
@@ -229,6 +233,7 @@ class SearchMode(BaseMode):
             unitcont.disconnect(self._unit_modified_id)
         self._unit_modified_id = unitcont.connect('unit-modified', self._on_unit_modified)
         self._connect_undo_redo()
+        self._connect_file_loaded(self.storecursor.model)
         if not self.ent_search.get_text():
             self.storecursor.indices = self.storecursor.model.stats['total']
         else:
@@ -253,7 +258,7 @@ class SearchMode(BaseMode):
             'select_match: unit=%r part=%s part_n=%d'
             % (getattr(match.unit, 'source', match.unit), match.part, match.part_n)
         )
-        main_controller.select_unit(match.unit)
+        self.select_match_unit(match)
         view = main_controller.unit_controller.view
 
         # TODO: 'notes' and 'locations' parts, once update_search() searches them.
@@ -292,7 +297,7 @@ class SearchMode(BaseMode):
             return
 
         if unit_controller is not None:
-            main_controller.select_unit(match.unit)
+            self.select_match_unit(match)
         unit = match.unit
         strings = list(unit.target.strings) if unit.hasplural() else [unit.target]
         plain = str(strings[match.part_n])
@@ -319,6 +324,60 @@ class SearchMode(BaseMode):
         else:
             unit.target = strings if unit.hasplural() else value
 
+    def select_match_unit(self, match):
+        index = self._match_indices.get(id(match))
+        if index is None:
+            self.controller.main_controller.select_unit(match.unit)
+        elif self.storecursor.index != index:
+            # By index: a file not read yet has stand-ins for its units.
+            self.storecursor.index = index
+
+    def _set_matches(self, matches, indexes, units):
+        """Keep the matches in units the cursor may go to, each with its
+        unit's index. Returns the indexes of the units kept."""
+        self.matches = []
+        self._match_indices = {}
+        kept = []
+        pos = 0
+        for match in matches:
+            while units[indexes[pos]] is not match.unit:
+                pos += 1
+            index = indexes[pos]
+            if not self.storecursor.in_scope(index):
+                continue
+            self.matches.append(match)
+            self._match_indices[id(match)] = index
+            if not kept or kept[-1] != index:
+                kept.append(index)
+        self.matchcursor = Cursor(self.matches, range(len(self.matches)))
+        self._match_text_cache = {}
+        for match in self.matches:
+            self._match_text_cache.setdefault(self._match_key(match), match.get_getter()())
+        return kept
+
+    def _connect_file_loaded(self, model):
+        self._disconnect_file_loaded()
+        if hasattr(model, 'segments'):
+            self._file_loaded = (model, model.connect('file-loaded', self._on_file_loaded))
+
+    def _disconnect_file_loaded(self):
+        if self._file_loaded is not None:
+            model, handler = self._file_loaded
+            model.disconnect(handler)
+            self._file_loaded = None
+
+    def _on_file_loaded(self, model, number, peek):
+        """Matches in a file just read move from its stand-in units to
+        its real ones."""
+        real = dict(zip(map(id, peek), model.segments[number].units()))
+        for match in self.matches:
+            unit = real.get(id(match.unit))
+            if unit is not None:
+                text = self._match_text_cache.pop(self._match_key(match), None)
+                match.unit = unit
+                if text is not None:
+                    self._match_text_cache[self._match_key(match)] = text
+
     def _search_units(self):
         """Search the file for the search box's text; return the indexes
         of the matching units."""
@@ -338,7 +397,7 @@ class SearchMode(BaseMode):
         self._regex_error = None
         try:
             self.filter = GrepFilter(searchstring=self.ent_search.get_text(), **filter_args)
-            self.matches, indexes = self.filter.getmatches(store_units)
+            matches, indexes = self.filter.getmatches(store_units)
         except (re.error, OverflowError, SearchTimeout) as e:
             # An invalid or unfinished regular expression matches nothing,
             # nor does one stopped for taking too long (#4692).
@@ -348,18 +407,13 @@ class SearchMode(BaseMode):
                 # l10n: %s is the reason, in English, such as "missing ), unterminated subpattern"
                 self._regex_error = _('Invalid regular expression: %s') % e
             self.filter = GrepFilter(searchstring='', **filter_args)
-            self.matches, indexes = [], []
-        return indexes
+            matches, indexes = [], []
+        return self._set_matches(matches, indexes, store_units)
 
     def update_search(self):
         self._search_timeout = 0
         indexes = self._search_units()
         self.ent_search.set_tooltip_text(self._regex_error)
-        self.matchcursor = Cursor(self.matches, range(len(self.matches)))
-
-        self._match_text_cache = {}
-        for match in self.matches:
-            self._match_text_cache.setdefault(self._match_key(match), match.get_getter()())
 
         logging.debug('Search text: %s (%d matches)' % (self.ent_search.get_text(), len(indexes)))
 
@@ -369,9 +423,9 @@ class SearchMode(BaseMode):
             self.storecursor.indices = indexes
             # Select initial match for in the current unit.
             match_index = 0
-            selected_unit = self.storecursor.model[self.storecursor.index]
+            current = self.storecursor.index
             for match in self.matches:
-                if match.unit is selected_unit:
+                if self._match_indices[id(match)] == current:
                     break
                 match_index += 1
             self.matchcursor.index = match_index
@@ -415,9 +469,11 @@ class SearchMode(BaseMode):
         for adjustment, handler_id, _span in getattr(self, '_scroll_watch', {}).values():
             adjustment.disconnect(handler_id)
         self._scroll_watch = {}
+        self._disconnect_file_loaded()
 
         self.matches = []
         self._match_text_cache = {}
+        self._match_indices = {}
 
     def _add_widgets(self):
         table = self.controller.view.mode_box
@@ -907,10 +963,6 @@ class SearchMode(BaseMode):
         # The box's text, not the last search's: undo can come before
         # the search for newly typed text has run (#4844).
         indexes = self._search_units()
-        self.matchcursor = Cursor(self.matches, range(len(self.matches)))
-        self._match_text_cache = {}
-        for match in self.matches:
-            self._match_text_cache.setdefault(self._match_key(match), match.get_getter()())
 
         # Stay on the unit undo loaded, even if it no longer matches: pin
         # the cursor to it before the results change.
