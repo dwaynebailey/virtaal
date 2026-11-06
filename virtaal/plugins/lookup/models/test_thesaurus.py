@@ -882,3 +882,14 @@ def test_create_menu_items_offers_nothing_for_a_folder_linked_outside_the_cache(
 
     assert model.create_menu_items('abaja', 'source', 'pl_PL', 'en', None) == []
     assert threads == []
+
+
+def test_create_menu_items_prefers_loading_to_any_other_state():
+    model = _make_model()
+    model._parsing.add('pl_PL')
+    model._unavailable.add('pl_PL')
+    model._checking.add('pl_PL')
+
+    [item] = model.create_menu_items('word', 'source', 'pl_PL', 'en', None)
+
+    assert item.get_label() == 'Loading thesaurus…'
