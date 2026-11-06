@@ -474,7 +474,8 @@ class TestTextBox(TestScaffolding):
         assert self._foreground_at(textbox, second).equal(selected)
 
     def test_set_text_adds_widgets_after_tagging(self, textbox):
-        # #4347: with a pilcrow widget per newline in the view, each tag cost time per widget.
+        # #4347: with a widget per newline in the view, each tag cost time per
+        # widget. Pilcrows are drawn now, so newlines add none.
         widgets_when_tagged = []
         apply_all = textbox._apply_all_tags
 
@@ -489,7 +490,7 @@ class TestTextBox(TestScaffolding):
             del textbox._apply_all_tags
 
         assert widgets_when_tagged == [0]
-        assert len(textbox.get_children()) >= 2
+        assert textbox.get_children() == []
         assert textbox._deferred_children is None
 
     def test_move_elem_selection_selects_via_the_selector_textbox(self):
@@ -614,12 +615,14 @@ class TestTextBox(TestScaffolding):
         calls[0]()
 
         assert textbox.get_text() == '%s files copied\n'
-        # The newline is now rendered as a pilcrow widget plus the real
-        # "\n" character, so the buffer's GUI length is one slot longer
-        # than the tree text - and the cursor must land at the true end.
+        # The newline is now shown with a pilcrow, and the cursor is at
+        # the true end.
+        end = textbox.buffer.get_end_iter()
+        end.backward_char()
+        assert end.has_tag(textbox._pilcrow_tag)
         assert textbox.buffer.props.cursor_position == textbox.elem.gui_info.length()
 
-        # Typing right after the pilcrow must not inherit its grey tag.
+        # Typing right after the newline must not inherit its tag.
         textbox.buffer.insert_interactive_at_cursor('d', -1, True)
         d_iter = textbox.buffer.get_iter_at_mark(textbox.buffer.get_insert())
         d_iter.backward_char()
