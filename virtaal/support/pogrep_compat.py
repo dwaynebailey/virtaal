@@ -19,13 +19,22 @@ The shim also stops at max_matches instead of raising ValueError, which
 the search never caught (#4395), and runs an expression that can take
 exponential time in a child process with a time limit, raising
 SearchTimeout if it's stopped (#4692); keep those when the rest goes.
+
+GrepFilter matches in NFC, where a combining mark that composes with its
+letter is gone, so a search for the mark alone missed it (#4513). The
+text is searched in NFD too, for matches starting with a mark; such a
+match covers the whole composed character, with the rest of that
+character kept in its prefix and suffix for replace(). Not for an
+expression run in the child process.
 """
 
+import bisect
 import re
+import unicodedata
 
 from translate.lang import data
 from translate.tools.pogrep import GrepFilter as _UpstreamGrepFilter
-from translate.tools.pogrep import find_matches
+from translate.tools.pogrep import GrepMatch, find_matches
 
 from virtaal.support import regexsearch
 from virtaal.support.regexsearch import SearchTimeout  # noqa: F401
@@ -83,6 +92,7 @@ class GrepFilter(_UpstreamGrepFilter):
             strings = sorted(strings)
             spans = regexsearch.find_spans(searchstring, flags, strings)
             pattern = _FoundSpans(dict(zip(strings, spans, strict=False)))
+        self.re_search_nfd = self._nfd_pattern(flags, pattern)
 
         # Everything below here is upstream's getmatches(), except that
         # it stops at max_matches instead of raising.
@@ -90,13 +100,9 @@ class GrepFilter(_UpstreamGrepFilter):
         indexes = []
 
         for index, unit in enumerate(units):
-            old_length = len(matches)
-
-            for part, unit_strings in self._parts(unit):
-                matches.extend(find_matches(unit, part, unit_strings, pattern))
-
-            if len(matches) > old_length:
-                old_length = len(matches)
+            unit_matches = self._unit_matches(unit, pattern)
+            if unit_matches:
+                matches.extend(unit_matches)
                 indexes.append(index)
 
             # Upstream raises ValueError here; stop at the limit instead,
@@ -106,6 +112,27 @@ class GrepFilter(_UpstreamGrepFilter):
                 break
 
         return matches, indexes
+
+    def _nfd_pattern(self, flags, pattern):
+        """What finds a match starting with a combining mark in NFD text,
+        or None."""
+        if not self.useregexp:
+            # Unescaped, a decomposed pattern would change a regex's classes.
+            nfd = unicodedata.normalize('NFD', self.searchstring)
+            return re.compile(re.escape(nfd), flags)
+        if pattern is self.re_search:
+            return self.re_search
+        # Only the child process runs a risky expression.
+        return None
+
+    def _unit_matches(self, unit, pattern):
+        matches = []
+        for part, unit_strings in self._parts(unit):
+            found = find_matches(unit, part, unit_strings, pattern)
+            if self.re_search_nfd is not None:
+                found += _mark_matches(unit, part, unit_strings, self.re_search_nfd, found)
+            matches.extend(sorted(found, key=lambda m: (m.part_n, m.start, m.end)))
+        return matches
 
     def _parts(self, unit):
         """The (part, strings) of unit to search, in upstream's order."""
@@ -117,3 +144,64 @@ class GrepFilter(_UpstreamGrepFilter):
             yield "notes", unit.getnotes()
         if self.search_locations:
             yield "locations", unit.getlocations()
+
+
+def _is_mark(char):
+    return unicodedata.category(char).startswith('M')
+
+
+def _mark_spans(string, re_search):
+    """(start, end, prefix, suffix) of each match in the NFD form of
+    C{string} that starts with a combining mark, in C{string}'s offsets."""
+    nfd = unicodedata.normalize('NFD', string)
+    if nfd == unicodedata.normalize('NFC', string):
+        return
+    # bounds[i]: where the original string's character i starts in nfd.
+    bounds = [0]
+    for char in string:
+        bounds.append(bounds[-1] + len(unicodedata.normalize('NFD', char)))
+    for matchobj in re_search.finditer(nfd):
+        start, end = matchobj.span()
+        if start == end or not _is_mark(nfd[start]):
+            continue
+        # Not a letter without the marks that follow it.
+        if end < len(nfd) and _is_mark(nfd[end]) and not _is_mark(nfd[end - 1]):
+            continue
+        first = bisect.bisect_right(bounds, start) - 1
+        last = bisect.bisect_left(bounds, end)
+        if unicodedata.normalize('NFD', string[first:last]) != nfd[bounds[first] : bounds[last]]:
+            # Marks reordered across characters: take the whole cluster.
+            while first > 0 and _is_mark(string[first]):
+                first -= 1
+            while last < len(string) and _is_mark(string[last]):
+                last += 1
+        yield first, last, nfd[bounds[first] : start], nfd[end : bounds[last]]
+
+
+def _mark_matches(unit, part, strings, re_search, found):
+    """Matches in the NFD form of C{strings} that start with a combining
+    mark, other than those in C{found}."""
+    seen = {(m.part_n, m.start, m.end) for m in found}
+    matches = []
+    for n, string in enumerate(strings):
+        if not string:
+            continue
+        for first, last, prefix, suffix in _mark_spans(string, re_search):
+            if (n, first, last) in seen:
+                continue
+            seen.add((n, first, last))
+            match = GrepMatch(unit, part=part, part_n=n, start=first, end=last)
+            match.prefix = prefix
+            match.suffix = suffix
+            matches.append(match)
+    return matches
+
+
+def replacement(match, replace_str):
+    """What replaces C{match}'s text when it is replaced by C{replace_str}:
+    a match on part of a composed character keeps the rest of it."""
+    prefix = getattr(match, 'prefix', '')
+    suffix = getattr(match, 'suffix', '')
+    if not prefix and not suffix:
+        return replace_str
+    return unicodedata.normalize('NFC', prefix + replace_str + suffix)
