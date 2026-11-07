@@ -22,7 +22,7 @@ PACKAGE_IN = os.path.join(
     "share",
     "mime",
     "packages",
-    "virtaal-mimetype.xml.in",
+    "io.github.translate.Virtaal.xml.in",
 )
 
 FREEDESKTOP_XML = "/usr/share/mime/packages/freedesktop.org.xml"
