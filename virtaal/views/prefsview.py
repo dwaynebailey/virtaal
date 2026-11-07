@@ -6,11 +6,10 @@
 # the AUTHORS.md file for copyright and authorship information.
 
 from gi.repository import GLib, GObject, Gtk
-from translate.lang.data import languages as toolkit_langs
 
 from virtaal.common import GObjectWrapper, pan_app
 from virtaal.common.platform import platform
-from virtaal.models.langmodel import VARIANT_LANGUAGES
+from virtaal.models.langmodel import LanguageModel
 from virtaal.support.translate_compat import tr_lang
 from virtaal.views.widgets.selectview import SelectView
 from virtaal.views.widgets.util import entry_value, keep_one_line, run_dialog
@@ -141,12 +140,10 @@ class PreferencesView(BaseView, GObjectWrapper):
         return '%s → %s' % (source_name, target_name)
 
     def _lang_endonym(self, lang):
-        if lang is None:
+        languages = LanguageModel.all_languages()
+        if lang is None or lang.code not in languages:
             return None
-        known = toolkit_langs.get(lang.code) or VARIANT_LANGUAGES.get(lang.code)
-        if known is None:
-            return None
-        return tr_lang(lang.code)(known[0], lang.code)
+        return tr_lang(lang.code)(languages[lang.code][0], lang.code)
 
     def _init_placeables_page(self):
         self.placeables_select = SelectView()

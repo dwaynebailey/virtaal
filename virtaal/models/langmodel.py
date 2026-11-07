@@ -13,7 +13,8 @@ from translate.lang import data
 from translate.lang.data import languages as toolkit_langs
 
 from virtaal.common.pan_app import ui_language
-from virtaal.support.translate_compat import tr_lang
+from virtaal.support.libi18n import plurals
+from virtaal.support.translate_compat import english_name, tr_lang
 
 from .basemodel import BaseModel
 
@@ -29,6 +30,17 @@ VARIANT_LANGUAGES = {
 }
 # A script subtag (sr_Latn, sr_Latn_RS) names the same variant.
 SCRIPT_VARIANTS = {'Latn': 'latin', 'Cyrl': 'cyrillic'}
+
+
+def known_languages():
+    """{code: (English name, nplurals, plural)}: translate-toolkit's
+    languages, and those plurals.PLURAL_RULES has that it lacks, named
+    as ISO 639 names them. translate-toolkit's entry wins."""
+    extra = {
+        code: (english_name(code) or code, nplurals, plural)
+        for code, (nplurals, plural) in plurals.PLURAL_RULES.items()
+    }
+    return {**extra, **toolkit_langs}
 
 
 # Every n%10 and n%100 case; Breton's fourth form needs a multiple of a million.
@@ -110,12 +122,19 @@ class LanguageModel(BaseModel):
         Looks up the language information based on the given language code
         (C{langcode})."""
         super().__init__()
-        if not self.languages:
-            self.languages.update(toolkit_langs)
-            for code, (name, base) in VARIANT_LANGUAGES.items():
-                if base in toolkit_langs:
-                    self.languages.setdefault(code, (name,) + tuple(toolkit_langs[base][1:]))
+        self.all_languages()
         self.load(langcode)
+
+    @classmethod
+    def all_languages(cls):
+        """{code: (name, nplurals, plural)} of every known language, filled
+        on first use."""
+        if not cls.languages:
+            cls.languages.update(known_languages())
+            for code, (name, base) in VARIANT_LANGUAGES.items():
+                if base in cls.languages:
+                    cls.languages.setdefault(code, (name,) + tuple(cls.languages[base][1:]))
+        return cls.languages
 
     # SPECIAL METHODS #
     def __eq__(self, otherlang):

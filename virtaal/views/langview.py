@@ -40,7 +40,7 @@ class LanguageView(BaseView):
         from .widgets.langadddialog import LanguageAddDialog
         from .widgets.langselectdialog import LanguageSelectDialog
 
-        langs = [LanguageModel(lc) for lc in LanguageModel.languages]
+        langs = [LanguageModel(lc) for lc in LanguageModel.all_languages()]
         langs.sort(key=lambda x: locale.strxfrm(x.name))
         self.select_dialog = LanguageSelectDialog(
             langs, parent=self.controller.main_controller.view.main_window
