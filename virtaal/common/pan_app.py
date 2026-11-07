@@ -492,6 +492,7 @@ class Settings:
         "assets_manifest_etag": "",
         # The version the update bar was closed for (#5061).
         "ignored_update_version": "",
+        "showspaces": "",
     }
     language = {
         "nplurals": 0,
