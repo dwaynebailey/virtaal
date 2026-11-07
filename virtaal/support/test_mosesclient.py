@@ -224,3 +224,9 @@ def test_translate_unit_round_trips_through_an_xmlrpc_server(moses_server, sourc
     request.handle_result()
 
     assert calls == [(source, fixup(source, prepare(source).upper()))]
+
+
+def test_translate_unit_gives_the_request():
+    client, requests = _client_with_captured_requests()
+
+    assert client.translate_unit('Hello') is requests[0]
