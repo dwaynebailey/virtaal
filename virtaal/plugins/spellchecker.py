@@ -112,7 +112,7 @@ class Plugin(BasePlugin):
     version = 0.1
 
     # INITIALIZERS #
-    def __init__(self, internal_name, main_controller):
+    def __init__(self, internal_name, main_controller):  # noqa: C901
         self.internal_name = internal_name
 
         if platform.is_frozen and not (platform.is_appimage or platform.bundles_spelling):

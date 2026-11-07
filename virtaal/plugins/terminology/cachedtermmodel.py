@@ -246,7 +246,9 @@ class CachedRemoteTerminologyModel(BaseTerminologyModel):
             pass
         return None
 
-    def _process_header(self, request, result, localfile=None, srclang=None, tgtlang=None):
+    def _process_header(  # noqa: C901
+        self, request, result, localfile=None, srclang=None, tgtlang=None
+    ):
         if request.status == 304:
             logging.debug('ETag matches for file %s :)' % (localfile))
         elif request.status == 200:

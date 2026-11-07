@@ -2189,7 +2189,7 @@ class MainView(BaseView):
 
         self._over_modal_dialog(show_shortcuts(self.main_window))
 
-    def _over_modal_dialog(self, window):
+    def _over_modal_dialog(self, window):  # noqa: C901
         """Put C{window} over a modal dialog such as Preferences, if one is
         open: it takes the input otherwise, so C{window} couldn't be used
         or closed. Only the macOS menu bar reaches these then (#4617)."""
