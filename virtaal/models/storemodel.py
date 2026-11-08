@@ -13,6 +13,7 @@ import os
 from virtaal.common import pan_app
 from virtaal.common.platform import platform
 from virtaal.support import (
+    dismissedchecks,
     fluent_compat,  # noqa: F401 - applies its patch on import
     lisa_compat,  # noqa: F401 - applies its patch on import
     poparser_compat,  # noqa: F401 - applies its patch on import
@@ -359,6 +360,7 @@ class StoreModel(BaseModel):
 
             self._set_units(factory.getobject(fileobj), [])
         self.filename = filename
+        dismissedchecks.apply_record(filename, self._dismissable_units())
         self._checker = None
         self.checks = None
         # Indices of units that may differ from the file on disk.
@@ -386,21 +388,24 @@ class StoreModel(BaseModel):
     def save_file(self, filename=None):
         if filename is None:
             filename = self.filename
-        if self.pair is not None:
-            # The working store's header isn't written anywhere.
-            self.pair.save(filename)
-        else:
-            # ttk's save() truncates the file before a format that can't be
-            # written (Qt .qm) raises, so fail before touching it.
-            self._check_writable()
-            self._update_header()
-            if filename == _NO_FILENAME:
-                self._trans_store.save()
+        units = self._dismissable_units()
+        with dismissedchecks.stale_left_out(units):
+            if self.pair is not None:
+                # The working store's header isn't written anywhere.
+                self.pair.save(filename)
             else:
-                from virtaal.support.storesave import save_store
+                # ttk's save() truncates the file before a format that can't be
+                # written (Qt .qm) raises, so fail before touching it.
+                self._check_writable()
+                self._update_header()
+                if filename == _NO_FILENAME:
+                    self._trans_store.save()
+                else:
+                    from virtaal.support.storesave import save_store
 
-                save_store(self._trans_store, filename)
+                    save_store(self._trans_store, filename)
         self.filename = filename
+        dismissedchecks.save_record(filename, units)
         self._edited_units = set()
         self.update_stats()
         self._fill_stats_cache()
@@ -413,6 +418,10 @@ class StoreModel(BaseModel):
             raise
         except Exception:
             pass
+
+    def _dismissable_units(self):
+        """The units a quality check result can be dismissed on."""
+        return [unit for unit in self._trans_store.units if unit.istranslatable()]
 
     def _cached(self):
         """Whether the stats cache can read the file on disk: it can't
