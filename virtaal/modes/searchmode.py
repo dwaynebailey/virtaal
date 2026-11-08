@@ -13,13 +13,19 @@ from gi.repository import Gdk, GLib, Gtk
 from translate.storage.placeables import StringElem
 
 from virtaal.controllers.cursor import Cursor
-from virtaal.support import pogrep_compat, sdlxliff_compat
+from virtaal.support import catxliff_compat, pogrep_compat
 from virtaal.views.theme import base_color, current_theme, rgba_to_str
 
 from .basemode import BaseMode
 
 # The search still finds and moves to every match.
 MAX_HIGHLIGHTED = 500
+
+
+def _replaceable(match):
+    """Replace changes targets, and never a locked Trados or memoQ
+    segment's."""
+    return match.part == 'target' and not catxliff_compat.is_locked(match.unit)
 
 
 def _rich_offset(rich, plain, offset):
@@ -80,11 +86,6 @@ def replace_in_elem(elem, plain, start, end, replace_str):
 
 def _has_placeables(elem):
     return any(type(leaf) is not StringElem for leaf in elem.flatten())
-
-
-def _replaceable(match):
-    """Replace changes targets, and never a locked Trados segment's."""
-    return match.part == 'target' and not sdlxliff_compat.is_locked(match.unit)
 
 
 class SearchMode(BaseMode):
