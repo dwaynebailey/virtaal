@@ -852,8 +852,8 @@ class TMController(BaseController):
     def _shows_unasked(self, unit, index=None):
         """Whether unit, at index if not the current one, gets suggestions
         unasked: one still to translate (_needs_work()), or a translated one
-        as translated_suggestions says. A locked Trados or memoQ segment
-        can't take one."""
+        as translated_suggestions says. A locked segment (Trados, memoQ,
+        Phrase) can't take one."""
         if catxliff_compat.is_locked(unit):
             return False
         if self._needs_work(unit) or self.translated_suggestions == ALWAYS:
@@ -892,7 +892,7 @@ class TMController(BaseController):
 
     def _needs_work(self, unit):
         """Suggestions show unasked for a unit still to translate. A locked
-        Trados or memoQ segment can't take one."""
+        segment (Trados, memoQ, Phrase) can't take one."""
         if catxliff_compat.is_locked(unit):
             return False
         # translate-toolkit counts a plural unit as translated once any
