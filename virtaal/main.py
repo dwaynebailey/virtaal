@@ -157,6 +157,8 @@ class Virtaal:
             wc.activate()
             self.defer(self._open_with_welcome)
         recovery.show_startup_notices()
+        # After the start-up file opened, so its package's folder stays.
+        self.defer(main_controller.store_controller.remove_stale_package_folders)
 
     def _arm_startup_exit(self, stage):
         """For timing startup (docs/testing.rst): VIRTAAL_STARTUP_EXIT=shown
