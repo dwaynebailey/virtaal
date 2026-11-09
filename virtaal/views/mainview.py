@@ -696,9 +696,9 @@ class MainView(BaseView):
             None,
             None,
         )
-        from virtaal.support import converters
+        from virtaal.support import converters, packages
 
-        add_translation_file_filters(chooser, converters.open_formats())
+        add_translation_file_filters(chooser, converters.open_formats() + packages.open_formats())
         chooser.set_select_multiple(True)
         return chooser
 
@@ -2384,8 +2384,11 @@ class MainView(BaseView):
         if store_controller.project:
             path = store_controller.get_bundle_filename()
         else:
-            folder = store_controller.opened_folder()
-            path = os.path.abspath(folder or store_controller.store.filename)
+            # A package's files are in a folder of Virtaal's: the package.
+            package = getattr(store_controller, 'package', None)
+            package = package.path if package is not None else None
+            folder = None if package else store_controller.opened_folder()
+            path = os.path.abspath(package or folder or store_controller.store.filename)
         uri = GLib.filename_to_uri(os.path.abspath(path), None)
         if folder:
             recent.add_folder(uri)
