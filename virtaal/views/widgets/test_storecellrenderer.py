@@ -1307,9 +1307,7 @@ def _regrow_renderer(monkeypatch, measured, editor_height=100, is_resizing=False
     )
     treeview.refresh_current_row = lambda: resizes.append('edit again')
     treeview.scroll_to_cell = lambda *args: resizes.append(('scroll',) + args)
-    treeview.get_toplevel = lambda: SimpleNamespace(
-        get_allocation=lambda: SimpleNamespace(width=400)
-    )
+    treeview.get_allocated_width = lambda: 400
     treeview.get_columns = lambda: [column]
     renderer._editor_height = editor_height
     monkeypatch.setattr(renderer, '_measure_editor', lambda *_args: measured)
@@ -1560,53 +1558,51 @@ def test_do_start_editing_watches_the_target_buffers_once():
     assert renderer._watched_buffers == {editor.targets[0].get_buffer()}
 
 
-# _content_width() #
+# _row_width() #
 
 
-class _Window(Gtk.Window):
-    def get_allocation(self):
-        return SimpleNamespace(width=848)
+def test_row_width_follows_the_tree_view_not_the_window():
+    # The Files Panel takes part of the window: a row as wide as the
+    # window ran off the tree view's right edge (#4223's ">" cut off).
+    win = Gtk.OffscreenWindow()
+    win.set_default_size(1000, 300)
+    box = Gtk.Box()
+    panel = Gtk.Label(label='Files')
+    panel.set_size_request(250, -1)
+    treeview = Gtk.TreeView()
+    box.pack_start(panel, False, False, 0)
+    box.pack_start(treeview, True, True, 0)
+    win.add(box)
+    win.show_all()
 
-    def get_size(self):
-        return (796, 544)
+    assert treeview.get_allocated_width() == 750
+    assert storecellrenderer._row_width(treeview) == 750 - storecellrenderer.ROW_MARGIN
 
 
-class _ShownWindow(_Window):
-    def get_mapped(self):
-        return True
+def test_row_width_before_allocation_is_unknown():
+    treeview = SimpleNamespace(get_allocated_width=lambda: 1)
 
-
-def test_content_width_leaves_out_the_wayland_shadow(monkeypatch):
-    monkeypatch.setattr(storecellrenderer, 'is_wayland', lambda: True)
-
-    assert storecellrenderer._content_width(_ShownWindow()) == 796
-
-
-def test_content_width_of_a_hidden_window_is_its_allocation_on_wayland(monkeypatch):
-    monkeypatch.setattr(storecellrenderer, 'is_wayland', lambda: True)
-
-    assert storecellrenderer._content_width(_Window()) == 848
+    assert storecellrenderer._row_width(treeview) == -1
 
 
 def test_measuring_rows_in_a_hidden_window_does_not_measure_them_again(monkeypatch):
     # A hidden window's get_size() asks for its preferred size, which
     # measures the rows: on Wayland, closing Virtaal recursed until
     # RecursionError (#5122).
-    monkeypatch.setattr(storecellrenderer, 'is_wayland', lambda: True)
     depth = {'now': 0, 'max': 0}
-    content_width = storecellrenderer._content_width
+    row_width = storecellrenderer._row_width
 
-    def counting_content_width(window):
+    def counting_row_width(treeview):
         depth['now'] += 1
         depth['max'] = max(depth['max'], depth['now'])
         try:
             if depth['now'] > 3:
                 raise RuntimeError('row measured again while measuring it')
-            return content_width(window)
+            return row_width(treeview)
         finally:
             depth['now'] -= 1
 
-    monkeypatch.setattr(storecellrenderer, '_content_width', counting_content_width)
+    monkeypatch.setattr(storecellrenderer, '_row_width', counting_row_width)
 
     renderer = _renderer_with_view()
     renderer.editable = False
@@ -1629,12 +1625,6 @@ def test_measuring_rows_in_a_hidden_window_does_not_measure_them_again(monkeypat
         window.destroy()
 
     assert depth['max'] == 1
-
-
-def test_content_width_is_the_allocation_elsewhere(monkeypatch):
-    monkeypatch.setattr(storecellrenderer, 'is_wayland', lambda: False)
-
-    assert storecellrenderer._content_width(_Window()) == 848
 
 
 def test_compute_optimal_height_leaves_out_a_containers_margins():
