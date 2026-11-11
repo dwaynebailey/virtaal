@@ -5,6 +5,7 @@
 # later license. See the LICENSE file for a copy of the license and
 # the AUTHORS.md file for copyright and authorship information.
 
+import configparser
 import logging
 import os
 from pathlib import Path
@@ -1216,6 +1217,17 @@ def test_write_ini_private_creates_an_owner_only_file(tmp_path):
     path = tmp_path / 'tm.ini'
 
     pan_app.save_config(str(path), {'key': 'new'}, section='google_translate', private=True)
+
+
+@pytest.mark.skipif(os.name == 'nt', reason="POSIX file modes")
+def test_write_ini_gives_a_mode_asked_for(tmp_path):
+    path = tmp_path / 'secret.ini'
+    path.write_text('')
+    path.chmod(0o644)
+    parser = configparser.RawConfigParser()
+    parser.add_section('keys')
+
+    pan_app._write_ini(parser, str(path), mode=0o600)
 
     assert path.stat().st_mode & 0o777 == 0o600
 
