@@ -99,7 +99,7 @@ def config_int(value, default, minimum, maximum, name):
     return number
 
 
-def _write_ini(parser, filename, private=False):
+def _write_ini(parser, filename, private=False, mode=None):
     """Write parser to filename, or log why it can't be (a directory in
     its place, a read-only file, #4340) rather than fail to quit.
 
@@ -109,14 +109,14 @@ def _write_ini(parser, filename, private=False):
     A new file is readable only by its owner; an existing one keeps its
     mode, unless private is set: then group and other access is removed
     (on macOS and Linux), so a file holding keys that an older Virtaal
-    left 0644 becomes 0600 (#4749)."""
+    left 0644 becomes 0600 (#4749). With mode, the file gets that mode
+    (0o600 for a file holding a secret)."""
     import tempfile
 
     # Replace a symlink's target, not the link.
     target = os.path.realpath(filename)
     tmp = None
     try:
-        mode = None
         if os.path.lexists(target):
             if not os.path.isfile(target):
                 raise OSError(f"{target!r} is not a file")
@@ -125,7 +125,10 @@ def _write_ini(parser, filename, private=False):
                 raise PermissionError(f"{target!r} is read-only")
             import stat
 
-            mode = stat.S_IMODE(os.stat(target).st_mode)
+            if mode is None:
+                mode = stat.S_IMODE(os.stat(target).st_mode)
+                if private and not platform.is_windows:
+                    mode &= ~0o077
         fd, tmp = tempfile.mkstemp(
             dir=os.path.dirname(target), prefix=os.path.basename(target) + '.', suffix='.tmp'
         )
@@ -134,8 +137,6 @@ def _write_ini(parser, filename, private=False):
             f.flush()
             os.fsync(f.fileno())
         if mode is not None:
-            if private and not platform.is_windows:
-                mode &= ~0o077
             os.chmod(tmp, mode)
         os.replace(tmp, target)
         tmp = None
