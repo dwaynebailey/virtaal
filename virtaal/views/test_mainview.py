@@ -2830,8 +2830,15 @@ def test_mainview_follows_the_portal_only_in_a_flatpak(monkeypatch, is_flatpak, 
     # A fresh virtaal.ui, as MainView's own menus get rearranged.
     monkeypatch.setattr(baseview, '_builders', {})
 
+    # Any of the Translation Bundle menu's actions.
+    actions = type('Actions', (), {'__getattr__': lambda self, name: None})()
     view = MainView(
-        SimpleNamespace(connect=lambda *args: None, quit=lambda: None, store_controller=None)
+        SimpleNamespace(
+            connect=lambda *args: None,
+            quit=lambda: None,
+            store_controller=None,
+            bundle_actions=actions,
+        )
     )
     try:
         assert len(calls) == expected
