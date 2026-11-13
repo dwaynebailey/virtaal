@@ -518,7 +518,7 @@ class MainController(BaseController):
                 if store is not None:
                     store_type = store.get_store_type()
             filename = self.view.show_save_dialog(
-                current_filename=filename, title=_("Save"), store_type=store_type
+                current_filename=filename, title=_("Save As"), store_type=store_type
             )
             if not filename:
                 return False
