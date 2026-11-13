@@ -68,12 +68,12 @@ from virtaal.views.widgets.util import entry_value, keep_one_line, run_dialog
 
 
 class LookupModel(BaseLookupModel):
-    """Look-up the selected string on the web."""
+    """Look up the selected string on the web."""
 
     __gtype_name__ = 'WebLookupModel'
     # l10n: plugin name
     display_name = _('Web Look-up')
-    description = _('Look-up the selected text on a web site')
+    description = _('Look up the selected text on a website')
 
     URLDATA = [
         {
