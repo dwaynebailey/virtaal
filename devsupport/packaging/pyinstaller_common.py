@@ -106,12 +106,15 @@ def hiddenimports(enchant=True):
     virtaal's plugins (plugincontroller.py __import__()s them by
     name), virtaal/support/tmserver.py (reached only through bin/
     virtaal's --run-module, see localtm.py), the translate.storage
-    backends factory.getobject() picks, and enchant's submodules."""
+    backends factory.getobject() picks, translate.convert's document
+    converters (imported only when a document opens) and enchant's
+    submodules."""
     from PyInstaller.utils.hooks import collect_submodules
 
     return (
         collect_submodules("virtaal", filter=not_test)
         + collect_submodules("translate.storage")
+        + collect_submodules("translate.convert")
         + (collect_submodules("enchant", filter=not_enchant_dialog) if enchant else [])
     )
 
