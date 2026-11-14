@@ -134,3 +134,7 @@ def test_terminologymatcher_keeps_altered_forms_after_their_originals():
 )
 def test_terminology_models_use_the_sorted_terminologymatcher(module):
     assert importlib.import_module(module).terminologymatcher is match_compat.terminologymatcher
+
+
+def test_matches_scores_a_source_differing_only_in_case_below_100():
+    assert _matched_quality('OPEN FILE', 'Open file') == '97'

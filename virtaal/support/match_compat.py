@@ -6,6 +6,8 @@
 # the AUTHORS.md file for copyright and authorship information.
 
 """Compatibility shim around translate-toolkit's search.match matchers.
+Its matcher compares sources past case and Unicode form (textfold) in
+its source language (set_language).
 
 Fixes three upstream bugs:
 
@@ -40,10 +42,23 @@ from translate.search.match import matcher as _UpstreamMatcher
 from translate.search.match import sourcelen
 from translate.search.match import terminologymatcher as _UpstreamTerminologyMatcher
 
+from virtaal.support import textfold
+
 
 class matcher(_UpstreamMatcher):
     """matcher with the heapq tie-breaking crash and the quality-note
-    rounding bug fixed."""
+    rounding bug fixed, comparing folded sources."""
+
+    def __init__(self, store, *args, lang=None, **kwargs) -> None:
+        self.lang = lang
+        super().__init__(store, *args, **kwargs)
+        if kwargs.get('comparer') is None and len(args) < 4:
+            self.set_language(lang)
+
+    def set_language(self, lang):
+        """Compare sources in lang (textfold)."""
+        self.lang = lang
+        self.comparer = textfold.Comparer(lang, self.MAX_LENGTH)
 
     def matches(self, text):
         # Identical to upstream, except the heap tuples carry an extra
