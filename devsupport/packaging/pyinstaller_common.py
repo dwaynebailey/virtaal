@@ -107,16 +107,25 @@ def hiddenimports(enchant=True):
     name), virtaal/support/tmserver.py (reached only through bin/
     virtaal's --run-module, see localtm.py), the translate.storage
     backends factory.getobject() picks, translate.convert's document
-    converters (imported only when a document opens) and enchant's
-    submodules."""
+    converters (imported only when a document opens), keyring's backends
+    and enchant's submodules."""
     from PyInstaller.utils.hooks import collect_submodules
 
     return (
         collect_submodules("virtaal", filter=not_test)
         + collect_submodules("translate.storage")
         + collect_submodules("translate.convert")
+        + collect_submodules("keyring.backends")
         + (collect_submodules("enchant", filter=not_enchant_dialog) if enchant else [])
     )
+
+
+def metadata():
+    """Package metadata needed at runtime: keyring finds its backends by
+    its entry points."""
+    from PyInstaller.utils.hooks import copy_metadata
+
+    return copy_metadata("keyring")
 
 
 def hooksconfig(langs, module_versions=None, **gi):
