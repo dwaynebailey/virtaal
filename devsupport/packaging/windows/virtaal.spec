@@ -125,6 +125,9 @@ if ENCHANT_DATA is not None and ENCHANT_DATA.is_dir():
             continue
         datas.append((str(p), str(Path("enchant/data") / p.relative_to(ENCHANT_DATA).parent)))
 
+# keyring finds its backends by its entry points.
+datas += common.metadata()
+
 a = Analysis(  # noqa: F821
     [str(ROOT / "bin" / "virtaal")],
     pathex=[str(ROOT)],

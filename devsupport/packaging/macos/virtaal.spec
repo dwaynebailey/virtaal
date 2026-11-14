@@ -123,6 +123,9 @@ datas += [
 datas += mo_files + gtkmac_mo_files
 datas += [(str(p), "share/hunspell") for p in sorted(DICTIONARIES.iterdir())]
 
+# keyring finds its backends by its entry points.
+datas += common.metadata()
+
 a = Analysis(  # noqa: F821
     [str(ROOT / "bin" / "virtaal")],
     pathex=[str(ROOT)],

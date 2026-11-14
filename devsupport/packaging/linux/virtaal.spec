@@ -156,6 +156,9 @@ datas += [
 datas += mo_files
 
 
+# keyring finds its backends by its entry points.
+datas += common.metadata()
+
 a = Analysis(  # noqa: F821
     [str(ROOT / "bin" / "virtaal")],
     pathex=[str(ROOT)],
