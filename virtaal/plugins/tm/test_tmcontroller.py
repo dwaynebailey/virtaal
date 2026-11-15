@@ -1036,7 +1036,7 @@ def _controller_for_start_query(**overrides):
         storecursor=SimpleNamespace(deref=lambda: pytest.fail('must not re-derive a cached unit')),
         **overrides,
     )
-    controller.view = SimpleNamespace(hide=lambda: None)
+    controller.view = SimpleNamespace(clear=lambda: None)
     return controller
 
 
@@ -1070,7 +1070,7 @@ def test_start_query_derives_the_unit_from_the_cursor_when_none_cached(monkeypat
     controller.main_controller = SimpleNamespace(
         unit_controller=SimpleNamespace(view=SimpleNamespace(connect=lambda *a: 'sig'))
     )
-    controller.view = SimpleNamespace(hide=lambda: None)
+    controller.view = SimpleNamespace(clear=lambda: None)
 
     controller.start_query()
 
@@ -1163,7 +1163,7 @@ def _suggestions_controller(unit, active=True, summoned=False, isvisible=False):
         active=active,
         summoned=summoned,
         isvisible=isvisible,
-        hide=lambda: events.append('hide'),
+        clear=lambda: events.append('clear'),
         mnu_suggestions=SimpleNamespace(
             set_active=lambda v: pytest.fail('must not change the toggle')
         ),
@@ -1175,9 +1175,9 @@ def _suggestions_controller(unit, active=True, summoned=False, isvisible=False):
     'translated, active, expected',
     [
         (False, True, ['query']),
-        (True, True, ['hide']),  # translated units only get suggestions on request
-        (False, False, ['hide']),
-        (True, False, ['hide']),
+        (True, True, ['clear']),  # translated units only get suggestions on request
+        (False, False, ['clear']),
+        (True, False, ['clear']),
     ],
 )
 def test_on_cursor_changed_never_changes_the_toggle(translated, active, expected):
@@ -1204,7 +1204,7 @@ def test_a_locked_trados_segment_gets_no_suggestions_unasked():
 
     controller.update_suggestions()
 
-    assert events == ['hide']
+    assert events == ['clear']
 
 
 @pytest.mark.parametrize('active', [True, False])
@@ -1300,10 +1300,10 @@ def _controller_with_nplurals(nplurals, unit):
         (('een', ''), 2, ['query']),
         (('', 'twee'), 2, ['query']),
         (('een', 'twee'), 3, ['query']),  # a form the file doesn't store yet
-        (('een', 'twee'), 2, ['hide']),
-        (('een', 'twee', ''), 2, ['hide']),  # a stored form the editor doesn't show
-        (('een', 'twee'), 0, ['hide']),  # no plural count known: the stored forms
-        (('1', '2', '3', '4', '5', '6'), 7, ['hide']),  # the editor shows six forms at most
+        (('een', 'twee'), 2, ['clear']),
+        (('een', 'twee', ''), 2, ['clear']),  # a stored form the editor doesn't show
+        (('een', 'twee'), 0, ['clear']),  # no plural count known: the stored forms
+        (('1', '2', '3', '4', '5', '6'), 7, ['clear']),  # the editor shows six forms at most
     ],
 )
 def test_a_plural_unit_with_an_empty_form_gets_suggestions(make_unit, forms, nplurals, expected):
@@ -1816,16 +1816,16 @@ def _state_unit(translated=True, state=100):
     'translated, state, mode, expected',
     [
         (False, 0, 'never', ['query']),
-        (True, 100, 'never', ['hide']),
+        (True, 100, 'never', ['clear']),
         (False, 0, 'always', ['query']),
         (True, 100, 'always', ['query']),
         (True, 120, 'always', ['query']),
-        (True, 100, 'attention', ['hide']),
-        (True, 120, 'attention', ['hide']),
+        (True, 100, 'attention', ['clear']),
+        (True, 120, 'attention', ['clear']),
         (True, 30, 'attention', ['query']),  # needs work
         (True, 60, 'attention', ['query']),  # rejected
         (True, 80, 'attention', ['query']),  # needs review
-        (True, 80, 'never', ['hide']),
+        (True, 80, 'never', ['clear']),
     ],
 )
 def test_translated_units_get_suggestions_unasked_as_chosen(translated, state, mode, expected):
@@ -1839,7 +1839,7 @@ def test_translated_units_get_suggestions_unasked_as_chosen(translated, state, m
     assert events == expected
 
 
-@pytest.mark.parametrize('index, expected', [(3, ['query']), (4, ['hide'])])
+@pytest.mark.parametrize('index, expected', [(3, ['query']), (4, ['clear'])])
 def test_a_translated_unit_failing_a_check_needs_attention(index, expected):
     unit = _state_unit()
     controller, events = _suggestions_controller(unit)
@@ -1868,15 +1868,15 @@ def test_suggestions_for_translated_units_still_skip_a_locked_trados_segment():
 
     controller.update_suggestions()
 
-    assert events == ['hide']
+    assert events == ['clear']
 
 
 @pytest.mark.parametrize(
     'translated, summoned, mode, expected',
     [
         (True, False, 'always', ['query']),
-        (True, False, 'never', ['hide']),
-        (True, False, 'attention', ['hide']),
+        (True, False, 'never', ['clear']),
+        (True, False, 'attention', ['clear']),
         (True, True, 'never', []),  # asked for with F9
         (False, False, 'never', []),  # unchanged for a unit still to translate
     ],
