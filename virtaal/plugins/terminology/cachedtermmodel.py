@@ -41,6 +41,7 @@ class CachedRemoteTerminologyModel(BaseTerminologyModel):
     """Extension for a language pair with no cached file yet."""
     REFRESH_AGE = THREE_DAYS
     """Seconds before a cached file is checked again."""
+    _destroyed = False
 
     # INITIALIZERS #
     def __init__(self, internal_name, controller):
@@ -94,6 +95,12 @@ class CachedRemoteTerminologyModel(BaseTerminologyModel):
         self.matcher = terminologymatcher(self.store)
         TerminologyPlaceable.matchers.append(self.matcher)
         return loaded
+
+    def destroy(self):
+        self._destroyed = True
+        if self.matcher in TerminologyPlaceable.matchers:
+            TerminologyPlaceable.matchers.remove(self.matcher)
+        super().destroy()
 
     # HOOKS #
     def _load_store(self, filename):
@@ -246,53 +253,16 @@ class CachedRemoteTerminologyModel(BaseTerminologyModel):
             pass
         return None
 
-    def _process_header(  # noqa: C901
-        self, request, result, localfile=None, srclang=None, tgtlang=None
-    ):
+    def _process_header(self, request, result, localfile=None, srclang=None, tgtlang=None):
+        if self._destroyed:
+            # Turned off while it downloaded.
+            return
         if request.status == 304:
             logging.debug('ETag matches for file %s :)' % (localfile))
         elif request.status == 200:
-            if not localfile:
-                ext = self._get_ext_from_url(request.get_effective_url())
-                if ext is None:
-                    ext = self._get_ext_from_store_guess(result)
-                if ext is None:
-                    logging.debug('Unable to determine extension for store. Defaulting to "po".')
-                    ext = 'po'
-                localfile = self._term_path(srclang, tgtlang, ext=ext)
-                if localfile is None:
-                    self._init_matcher_for(srclang, tgtlang)
-                    return
-            else:
-                ext = os.path.splitext(localfile)[1].lstrip(os.extsep)
-
-            if not self._accepts_response(result, ext):
-                logging.debug(
-                    'Response for %s does not parse as %s - discarding' % (localfile, ext)
-                )
-                self._init_matcher_for(
-                    srclang, tgtlang, localfile if os.path.isfile(localfile) else ''
-                )
+            localfile = self._save_response(request, result, localfile, srclang, tgtlang)
+            if localfile is None:
                 return
-
-            logging.debug('Saving to %s' % (localfile))
-            try:
-                write_file_atomically(localfile, result)
-            except OSError as e:
-                logging.warning('Could not save %s: %s', localfile, e)
-                self._init_matcher_for(
-                    srclang, tgtlang, localfile if os.path.isfile(localfile) else ''
-                )
-                return
-
-            # Headers are bytes too; only the stored etag value itself
-            # is decoded to str (used later as a str header value).
-            headers = request.result_headers.getvalue().splitlines()
-            etag = ''
-            etagline = [line for line in headers if line.lower().startswith(b'etag:')]
-            if etagline:
-                etag = etagline[0][7:-1].decode('ascii', errors='replace')
-            self.config[self._etag_key(localfile)] = etag
         else:
             # Keep the cached copy, and try again next time.
             logging.debug('Unhandled status code: %d' % (request.status))
@@ -303,6 +273,52 @@ class CachedRemoteTerminologyModel(BaseTerminologyModel):
             # Update mtime
             os.utime(localfile, None)
         self._init_matcher_for(srclang, tgtlang, localfile)
+
+    def _save_response(self, request, result, localfile, srclang, tgtlang):
+        """Save a 200 response as localfile, or as the language pair's
+        cache file in the format it is in. Returns where, or None if it
+        wasn't saved (the matcher is set for that already)."""
+        if not localfile:
+            ext = self._response_ext(request, result)
+            localfile = self._term_path(srclang, tgtlang, ext=ext)
+            if localfile is None:
+                self._init_matcher_for(srclang, tgtlang)
+                return None
+        else:
+            ext = os.path.splitext(localfile)[1].lstrip(os.extsep)
+
+        if not self._accepts_response(result, ext):
+            logging.debug('Response for %s does not parse as %s - discarding' % (localfile, ext))
+            self._init_matcher_for(srclang, tgtlang, localfile if os.path.isfile(localfile) else '')
+            return None
+
+        logging.debug('Saving to %s' % (localfile))
+        try:
+            write_file_atomically(localfile, result)
+        except OSError as e:
+            logging.warning('Could not save %s: %s', localfile, e)
+            self._init_matcher_for(srclang, tgtlang, localfile if os.path.isfile(localfile) else '')
+            return None
+
+        # Headers are bytes too; only the stored etag value itself
+        # is decoded to str (used later as a str header value).
+        headers = request.result_headers.getvalue().splitlines()
+        etag = ''
+        etagline = [line for line in headers if line.lower().startswith(b'etag:')]
+        if etagline:
+            etag = etagline[0][7:-1].decode('ascii', errors='replace')
+        self.config[self._etag_key(localfile)] = etag
+        return localfile
+
+    def _response_ext(self, request, result):
+        """The extension a downloaded file is saved with."""
+        ext = self._get_ext_from_url(request.get_effective_url())
+        if ext is None:
+            ext = self._get_ext_from_store_guess(result)
+        if ext is None:
+            logging.debug('Unable to determine extension for store. Defaulting to "po".')
+            ext = 'po'
+        return ext
 
     def _update_term_file(self, srclang, tgtlang):
         """Update the terminology file for the given languages."""
