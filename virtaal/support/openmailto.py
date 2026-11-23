@@ -35,6 +35,7 @@ __all__ = ['open', 'mailto']
 import logging
 import os
 import sys
+import threading
 
 from virtaal.common.platform import platform
 
@@ -52,8 +53,14 @@ class BaseController:
     def __init__(self, name):
         self.name = name
 
-    def open(self, filename):
+    def open(self, filename, wait=False):
         raise NotImplementedError
+
+
+def _reap(pipe, name):
+    returncode = pipe.wait()
+    if returncode:
+        logging.warning('%s exited with status %d', name, returncode)
 
 
 class Controller(BaseController):
@@ -63,7 +70,7 @@ class Controller(BaseController):
         super().__init__(os.path.basename(args[0]))
         self.args = list(args)
 
-    def _invoke(self, cmdline):
+    def _invoke(self, cmdline, wait=False):
         import subprocess
 
         if platform.is_windows:
@@ -105,20 +112,22 @@ class Controller(BaseController):
             env=helperprocess.host_env(),
         )
 
-        # It is assumed that this kind of tools (gnome-open, kfmclient,
-        # exo-open, xdg-open and open for OSX) immediately exit after launching
-        # the specific application
-        returncode = pipe.wait()
-        return not returncode
+        if wait:
+            # The command line's exit status says whether it opened (#4442).
+            return not pipe.wait()
+        # xdg-open without a desktop environment runs $BROWSER in the
+        # foreground, so wait off the main thread.
+        threading.Thread(target=_reap, args=(pipe, cmdline[0]), daemon=True).start()
+        return True
 
-    def open(self, filename):
+    def open(self, filename, wait=False):
         if isinstance(filename, str):
             cmdline = self.args + [filename]
         else:
             # assume it is a sequence
             cmdline = self.args + filename
         try:
-            return self._invoke(cmdline)
+            return self._invoke(cmdline, wait)
         except OSError:
             return False
 
@@ -129,7 +138,7 @@ if platform.is_windows:
     class Start(BaseController):
         '''Controller for the win32 start program through os.startfile.'''
 
-        def open(self, filename):
+        def open(self, filename, wait=False):
             try:
                 os.startfile(filename)
             except OSError:
@@ -162,15 +171,23 @@ else:
             return _controllers['xdg-open'].open
         import webbrowser
 
-        return webbrowser.open
+        def open_in_thread(url, wait=False):
+            if wait:
+                return webbrowser.open(url)
+            # webbrowser waits for a $BROWSER command to exit.
+            threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
+            return True
+
+        return open_in_thread
 
     _open = get()
 
 
-def open(filename):
-    '''Open a file or an URL in the registered default application.'''
+def open(filename, wait=False):
+    '''Open a file or an URL in the registered default application.
+    Returns at once, unless wait: then whether the opener succeeded.'''
 
-    return _open(filename)
+    return _open(filename, wait)
 
 
 def _fix_addersses(**kwargs):
@@ -312,7 +329,7 @@ if __name__ == '__main__':
                 )
         success = False
         for arg in args:
-            if not open(arg):
+            if not open(arg, wait=True):
                 logging.debug('Unable to open "%s"', arg)
             else:
                 success = True
