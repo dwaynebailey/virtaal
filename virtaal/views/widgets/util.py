@@ -5,7 +5,14 @@
 # later license. See the LICENSE file for a copy of the license and
 # the AUTHORS.md file for copyright and authorship information.
 
-__all__ = ['entry_value', 'forall_widgets', 'keep_one_line', 'one_line', 'run_dialog']
+__all__ = [
+    'disconnect_accel_path',
+    'entry_value',
+    'forall_widgets',
+    'keep_one_line',
+    'one_line',
+    'run_dialog',
+]
 
 import functools
 import re
@@ -59,6 +66,20 @@ def entry_value(entry):
     """What a one-line dialog field holds: its text without surrounding
     space, so a value of only spaces is empty."""
     return one_line(entry.get_text()).strip()
+
+
+def disconnect_accel_path(accel_group, accel_path):
+    """Undo accel_group.connect_by_path(accel_path, ...).
+
+    disconnect() wants the closure, which PyGObject made from the
+    callback and never returns."""
+    found, key = Gtk.AccelMap.lookup_entry(accel_path)
+    if not found:
+        return
+    quark = GLib.quark_from_string(accel_path)
+    for entry in accel_group.query(key.accel_key, key.accel_mods) or []:
+        if entry.accel_path_quark == quark:
+            accel_group.disconnect(entry.closure)
 
 
 def run_dialog(dialog, show_all=False, done=None):
