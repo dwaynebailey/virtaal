@@ -40,6 +40,44 @@ def _same_site(template, url, values):
     return tuple(part or '' for part in _site(url)) == expected
 
 
+# Wikimedia sites whose subdomain isn't the language's own code.
+_WIKI_SUBDOMAINS = {
+    'be@tarask': 'be-tarask',
+    'be_tarask': 'be-tarask',
+    'nb': 'no',
+    'nds_nl': 'nds-nl',
+}
+_WIKI_SUBDOMAINS_BY_SITE = {
+    'wikipedia': {
+        'gsw': 'als',
+        'lzh': 'zh-classical',
+        'nan': 'zh-min-nan',
+        'rup': 'roa-rup',
+        'sgs': 'bat-smg',
+        'vro': 'fiu-vro',
+        'yue': 'zh-yue',
+    },
+    'wiktionary': {
+        'nan': 'zh-min-nan',
+        'rup': 'roa-rup',
+    },
+}
+
+
+def wiki_subdomain(code, site):
+    """The subdomain of C{site} (wikipedia, wiktionary) for a language
+    code: pt_BR -> pt, sr@latin -> sr, yue -> zh-yue."""
+    if not code:
+        return code
+    code = code.lower().replace('-', '_')
+    by_site = _WIKI_SUBDOMAINS_BY_SITE.get(site, {})
+    for candidate in (code, code.split('@')[0], code.split('@')[0].split('_')[0]):
+        subdomain = by_site.get(candidate) or _WIKI_SUBDOMAINS.get(candidate)
+        if subdomain:
+            return subdomain
+    return candidate
+
+
 def _slugify(display_name):
     """A stable id derived from a user's own typed name, so they're
     never asked for one directly - "My Site" -> "my_site"."""
@@ -88,6 +126,7 @@ class LookupModel(BaseLookupModel):
             'display_name': _('Wikipedia'),
             'url': 'https://%(querylang)s.wikipedia.org/wiki/%(query)s',
             'quoted': False,
+            'wiki': 'wikipedia',
             'enabled': True,
         },
         {
@@ -95,6 +134,7 @@ class LookupModel(BaseLookupModel):
             'display_name': _('Wiktionary'),
             'url': 'https://%(querylang)s.wiktionary.org/wiki/%(query)s',
             'quoted': False,
+            'wiki': 'wiktionary',
             'enabled': True,
         },
         # Redundant with Google for the search-engine case - shipped
@@ -126,6 +166,8 @@ class LookupModel(BaseLookupModel):
         variables.
     * C{quoted}: Whether or not the query string should be put in quotes (").
     * C{enabled}: Whether this look-up is offered at all.
+    * C{wiki}: For a Wikimedia site, its name: the languages are then
+        its subdomains (see L{wiki_subdomain}).
 
     Valid template variables in 'url' fields are:
     * C{%(query)s}: The selected text that makes up the look-up query.
@@ -208,6 +250,7 @@ class LookupModel(BaseLookupModel):
             'tgtlang': tgtlang,
         }
         invalid = {name for name, code in langs.items() if not _LANG_CODE_RE.match(code or '')}
+        raw_langs = langs
         langs = {name: parse.quote(code or '', safe='') for name, code in langs.items()}
         items = []
         for urlinfo in self.URLDATA:
@@ -225,7 +268,13 @@ class LookupModel(BaseLookupModel):
             if 'quoted' in urlinfo and urlinfo['quoted']:
                 uquery = '"' + uquery + '"'
 
-            values = dict(langs, query=uquery)
+            item_langs = langs
+            if urlinfo.get('wiki'):
+                item_langs = {
+                    name: parse.quote(wiki_subdomain(code or '', urlinfo['wiki']), safe='')
+                    for name, code in raw_langs.items()
+                }
+            values = dict(item_langs, query=uquery)
             lookup_str = _fill_url(urlinfo['url'], values)
             if not _same_site(urlinfo['url'], lookup_str, values):
                 logging.warning(
