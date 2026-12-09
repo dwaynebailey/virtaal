@@ -105,6 +105,11 @@ jobs:
             python3-dev
             xvfb
 
+      - name: Pin pip installs to uv.lock
+        uses: $/.github/actions/uv-constraints
+        with:
+          args: --extra spellcheck --group test --group gtk
+
       - name: Install Python dependencies
         run: |
           pip install --upgrade pip
@@ -169,6 +174,11 @@ jobs:
             python3-dev
             weston
             xvfb
+
+      - name: Pin pip installs to uv.lock
+        uses: $/.github/actions/uv-constraints
+        with:
+          args: --extra spellcheck --group test --group gtk
 
       - name: Install Python dependencies
         run: |
@@ -259,6 +269,12 @@ jobs:
           python3 -m venv --system-site-packages "$RUNNER_TEMP/venv"
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
 
+      - name: Pin pip installs to uv.lock
+        # Fedora's own PyGObject and pycairo, so no gtk group.
+        uses: $/.github/actions/uv-constraints
+        with:
+          args: --extra spellcheck --group test
+
       - name: Install virtaal
         run: |
           pip install --upgrade pip
@@ -320,6 +336,11 @@ jobs:
         run: |
           python3 -m venv --system-site-packages .venv
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Pin pip installs to uv.lock
+        uses: $/.github/actions/uv-constraints
+        with:
+          args: --extra spellcheck --group test
 
       - name: Install Python dependencies
         run: |
@@ -422,10 +443,15 @@ jobs:
           $content = "import os`nif os.name == 'nt':`n    os.add_dll_directory(r'C:\gtk\bin')`n"
           Set-Content -Path "$sitepkgs\sitecustomize.py" -Value $content -NoNewline
 
+      - name: Pin pip installs to uv.lock
+        uses: $/.github/actions/uv-constraints
+        with:
+          args: --group test --group gtk
+
       - name: Install Python dependencies
         run: |
           pip install --upgrade pip
-          pip install pycairo==1.29.1 pygobject==3.58.0
+          pip install --group gtk
 
       - name: Install virtaal
         run: pip install . --group test

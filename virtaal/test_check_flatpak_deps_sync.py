@@ -71,3 +71,32 @@ def test_a_pin_with_an_extra_is_version_checked(check):
 
 def test_a_bundled_version_other_than_the_pin_is_reported(check):
     assert check.version_mismatches(PYPROJECT, DEPS_YAML) == [("babel", "2.18.0", ["2.17.0"])]
+
+
+UV_LOCK = """\
+version = 1
+
+[[package]]
+name = "translate-toolkit"
+version = "3.20.6"
+
+[[package]]
+name = "regex"
+version = "2026.1.2"
+
+[[package]]
+name = "lxml"
+version = "6.2.1"
+
+[[package]]
+name = "virtaal"
+source = { editable = "." }
+"""
+
+
+def test_a_bundled_package_at_a_version_uv_lock_lacks_is_reported(check):
+    assert check.lock_mismatches(UV_LOCK, DEPS_YAML) == [("regex", ["2026.1.1"], ["2026.1.2"])]
+
+
+def test_a_package_uv_lock_doesnt_list_is_a_build_tool(check):
+    assert check.lock_mismatches(UV_LOCK.replace('"regex"', '"cmake"'), DEPS_YAML) == []
