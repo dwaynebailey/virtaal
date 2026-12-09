@@ -89,7 +89,6 @@ trans.af_ZA = custom/afrikaans.properties
 
 
 def test_l10n_toml_paths_with_env_variables():
-    pytest.importorskip('tomllib')
     text = """
 basepath = "."
 
@@ -129,7 +128,6 @@ def test_transifex_config_finds_the_template(tmp_path):
 
 
 def test_l10n_toml_finds_a_fluent_template(tmp_path):
-    pytest.importorskip('tomllib')
     _config(
         tmp_path,
         'l10n.toml',

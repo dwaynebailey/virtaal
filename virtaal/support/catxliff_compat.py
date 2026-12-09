@@ -220,7 +220,7 @@ def tracking_user():
 
 def tracking_time():
     """Now, as memoQ writes a tracked change's time: 2019-05-05T05:46:18Z."""
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _merge(unit, new):

@@ -164,7 +164,7 @@ def _shifted(text, seconds):
     try:
         when = datetime.datetime.strptime(text, '%Y-%m-%dT%H:%M:%SZ')
     except (TypeError, ValueError):
-        when = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+        when = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
     return (when - datetime.timedelta(seconds=seconds)).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
@@ -741,4 +741,4 @@ class Batch:
 
 
 def _now():
-    return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    return datetime.datetime.now(datetime.UTC).strftime('%Y-%m-%dT%H:%M:%SZ')

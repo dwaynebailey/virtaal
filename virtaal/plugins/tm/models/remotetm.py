@@ -9,7 +9,7 @@ import email.utils
 import json
 import logging
 import time
-from datetime import timezone
+from datetime import UTC
 
 from virtaal.views.widgets.settingsdialog import PORT, Field
 
@@ -268,6 +268,6 @@ def retry_after(headers, default, maximum):
         except (TypeError, ValueError):
             return default
         if when.tzinfo is None:
-            when = when.replace(tzinfo=timezone.utc)
+            when = when.replace(tzinfo=UTC)
         seconds = when.timestamp() - time.time()
     return max(1, min(seconds, maximum))

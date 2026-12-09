@@ -127,7 +127,7 @@ class SdltmFile(base.TranslationStore):
         try:
             connection.deserialize(input)
         except AttributeError:
-            # Python 3.10, or an SQLite built without serialize support.
+            # An SQLite built without serialize support.
             connection.close()
             self._read_bytes_from_temp_file(input)
             return

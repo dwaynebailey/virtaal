@@ -515,7 +515,7 @@ class FakeWeblate(FakeServer):
         the one before."""
         import datetime
 
-        now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+        now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
         with self._lock:
             self._clock = max(self._clock + 1, int(now.timestamp() * 1e6))
             stamp = datetime.datetime(1970, 1, 1) + datetime.timedelta(microseconds=self._clock)

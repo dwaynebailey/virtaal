@@ -449,7 +449,7 @@ class Package:
             project = archive.read(self.manifest)
         sources, targets = self.languages
         folders = sources | targets
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
 
         def keep(name):
             return name == self.manifest or parts(name)[0].lower() in folders
@@ -646,7 +646,7 @@ def _decode(data):
 def _return_project(data, sources=(), targets=(), now=None):
     """A .sdlproj's bytes edited for a return package (L{_ProjectEdits}),
     otherwise as they were."""
-    now = now or datetime.datetime.now(datetime.timezone.utc)
+    now = now or datetime.datetime.now(datetime.UTC)
     stamp = now.strftime("%Y-%m-%dT%H:%M:%S.") + "%03d0000Z" % (now.microsecond // 1000)
     try:
         text, encoding, bom = _decode(data)
@@ -693,7 +693,7 @@ def _response_manifest(request):
     creator = etree.SubElement(descriptor, name("Creator"))
     etree.SubElement(creator, name("Name")).text = _creator_name()
     etree.SubElement(creator, name("ID")).text = HOMEPAGE
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     etree.SubElement(creator, name("Date")).text = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     tool = etree.SubElement(creator, name("Tool"))
     etree.SubElement(tool, name("ToolName")).text = "Virtaal"

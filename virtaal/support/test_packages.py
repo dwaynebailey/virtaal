@@ -208,7 +208,7 @@ def test_the_project_edits_leave_other_languages_out_and_keep_the_rest():
         "<LanguageFile LanguageCode='FR-fr'><FileVersions><FileVersion FileTimeStamp='old' />"
         '</FileVersions></LanguageFile></F></P>'
     )
-    now = datetime.datetime(2026, 1, 2, 3, 4, 5, 678000, tzinfo=datetime.timezone.utc)
+    now = datetime.datetime(2026, 1, 2, 3, 4, 5, 678000, tzinfo=datetime.UTC)
 
     for encoding, bom in (('utf-8', b''), ('utf-16-le', b'\xff\xfe'), ('utf-16-be', b'\xfe\xff')):
         data = bom + project.encode(encoding)
@@ -234,7 +234,7 @@ def test_a_project_file_that_cant_be_read_is_refused():
 
 
 def test_the_project_is_renamed_only_when_named_as_studio_names_it():
-    now = datetime.datetime(2026, 1, 2, 3, 4, 5, tzinfo=datetime.timezone.utc)
+    now = datetime.datetime(2026, 1, 2, 3, 4, 5, tzinfo=datetime.UTC)
     local = now.astimezone().strftime('%Y%m%d-%Hh%Mm%Ss')
 
     assert packages._return_project_name('Project 1-2017924-6h7m51s.sdlproj', now) == (

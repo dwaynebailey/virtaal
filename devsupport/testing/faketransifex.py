@@ -83,7 +83,7 @@ LANGUAGES = {
 }
 
 CLDR = ('zero', 'one', 'two', 'few', 'many', 'other')
-START = datetime.datetime(2026, 11, 1, tzinfo=datetime.timezone.utc)
+START = datetime.datetime(2026, 11, 1, tzinfo=datetime.UTC)
 
 
 def categories(code):

@@ -13,6 +13,7 @@ import configparser
 import os
 import posixpath
 import re
+import tomllib
 from typing import NamedTuple
 
 from virtaal.models.fileset import folder_language_code, known_language, path_language
@@ -193,10 +194,6 @@ def _expand(text, env):
 
 
 def read_l10n_toml(text):
-    try:
-        import tomllib
-    except ImportError:  # Python 3.10
-        return []
     try:
         config = tomllib.loads(text)
     except tomllib.TOMLDecodeError:

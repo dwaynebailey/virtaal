@@ -38,11 +38,6 @@ def db_path(tmp_path):
         connection.close()
 
 
-def _allow(*args):
-    # Python 3.10 ignores set_authorizer(None): it keeps the old authorizer.
-    return sqlite3.SQLITE_OK
-
-
 def _refuse(*denied):
     """An authorizer refusing (action, table) pairs; table None means any."""
 
@@ -102,7 +97,7 @@ def test_a_failed_schema_setup_raises_and_leaves_the_connection_usable(db_path, 
 
     # Rolled back: the shared connection isn't left in a failed transaction.
     connection, cursor = next(iter(tmdb.TMDB._tm_dbs[db_path].values()))
-    connection.set_authorizer(_allow)
+    connection.set_authorizer(None)
     assert cursor.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall() == []
     db = tmdb.TMDB(db_path)
     db.add_dict({'source': SHORT, 'target': 'Maak dit oop', 'context': ''}, 'en', 'af')
@@ -309,7 +304,7 @@ def test_a_failed_insert_rolls_back_the_whole_unit(db_path):
         with pytest.raises(sqlite3.DatabaseError):
             db.add_dict({'source': SHORT, 'target': 'Maak dit oop', 'context': ''}, 'en', 'af')
     finally:
-        db.connection.set_authorizer(_allow)
+        db.connection.set_authorizer(None)
 
     assert _count(db, 'sources') == 0
 
@@ -323,7 +318,7 @@ def test_a_failed_insert_without_commit_leaves_rolling_back_to_the_caller(db_pat
                 {'source': SHORT, 'target': 'Maak dit oop', 'context': ''}, 'en', 'af', commit=False
             )
     finally:
-        db.connection.set_authorizer(_allow)
+        db.connection.set_authorizer(None)
 
     # The source row is still in the open transaction, for the caller to undo.
     assert _count(db, 'sources') == 1
@@ -478,7 +473,7 @@ def test_a_failed_migration_leaves_the_older_file_as_it_was(db_path, old_tmdb, r
         tmdb.TMDB(db_path)
 
     connection, cursor = next(iter(tmdb.TMDB._tm_dbs[db_path].values()))
-    connection.set_authorizer(_allow)
+    connection.set_authorizer(None)
     assert cursor.execute('PRAGMA user_version').fetchone() == (0,)
     assert cursor.execute("SELECT name FROM sqlite_master WHERE name = 'stores'").fetchall() == []
     assert tmdb.TMDB(db_path)._user_version() == tmdb.SCHEMA_VERSION
@@ -689,7 +684,7 @@ def test_a_failed_sync_changes_nothing(db_path):
         with pytest.raises(sqlite3.DatabaseError):
             db.sync_store(PO, [_unit(SHORT, 'Open dit', 'k1')], 'en', 'af')
     finally:
-        db.connection.set_authorizer(_allow)
+        db.connection.set_authorizer(None)
 
     assert _targets(db) == ['Maak dit oop']
     assert db.cursor.execute('SELECT unit_key FROM origins').fetchall() == [('k1',)]
