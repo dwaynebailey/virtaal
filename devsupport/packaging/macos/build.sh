@@ -65,3 +65,4 @@ LAUNCHER
 chmod +x "$APP/Contents/MacOS/Virtaal"
 
 echo "Built $APP"
+# scope test
