@@ -669,8 +669,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.x"
-          cache: pip
-          cache-dependency-path: pyproject.toml
 
       - name: Restore PKG_CONFIG_PATH after setup-python
         # actions/setup-python overwrites PKG_CONFIG_PATH via
@@ -692,13 +690,17 @@ jobs:
           $content = "import os`nif os.name == 'nt':`n    os.add_dll_directory(r'C:\gtk\bin')`n"
           Set-Content -Path "$sitepkgs\sitecustomize.py" -Value $content -NoNewline
 
+      - name: Pin pip installs to uv.lock
+        # pip, not uv sync: the sitecustomize.py above is in
+        # setup-python's own site-packages.
+        uses: $/.github/actions/uv-constraints
+        with:
+          args: --extra termbase --group test --group gtk
+
       - name: Install Python dependencies
-        # One call, not one pip invocation per package - each separate
-        # invocation pays its own resolver/startup cost, measurably
-        # slower on Windows than the equivalent single batched install.
         run: |
           pip install --upgrade pip
-          pip install pycairo==1.29.1 pygobject==3.58.0
+          pip install --group gtk
 
       - name: Install virtaal
         run: pip install .[termbase] --group test
@@ -822,8 +824,6 @@ jobs:
           # python3t.dll that PyInstaller can't find, so the bundle fails
           # to import translate.storage.pypo.
           python-version: "3.14"
-          cache: pip
-          cache-dependency-path: pyproject.toml
 
       - name: Restore PKG_CONFIG_PATH after setup-python
         shell: pwsh
@@ -836,12 +836,16 @@ jobs:
           $content = "import os`nif os.name == 'nt':`n    os.add_dll_directory(r'C:\gtk\bin')`n"
           Set-Content -Path "$sitepkgs\sitecustomize.py" -Value $content -NoNewline
 
+      - name: Pin pip installs to uv.lock
+        # build_standalone.ps1's pip installs too.
+        uses: $/.github/actions/uv-constraints
+        with:
+          args: --extra spellcheck --extra termbase --group gtk --group build-app
+
       - name: Install Python dependencies
-        # One call, not one pip invocation per package - see test-windows's
-        # own step comment for why.
         run: |
           pip install --upgrade pip
-          pip install setuptools==84.0.0 wheel==0.48.0 pycairo==1.29.1 pygobject==3.58.0 pyinstaller==6.22.3
+          pip install --group gtk --group build-app
 
       - name: Install virtaal
         run: pip install .[spellcheck,termbase]
