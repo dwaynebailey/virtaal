@@ -1193,7 +1193,13 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/Library/Caches/pip
-          key: pip-${{ matrix.runner }}-${{ runner.arch }}-${{ hashFiles('pyproject.toml') }}
+          key: pip-${{ matrix.runner }}-${{ runner.arch }}-${{ hashFiles('pyproject.toml', 'uv.lock') }}
+
+      - name: Pin pip installs to uv.lock
+        # pip, not uv sync, into the --system-site-packages venv above.
+        uses: $/.github/actions/uv-constraints
+        with:
+          args: --extra spellcheck --extra termbase --group test
 
       - name: Install Python dependencies
         run: |
@@ -1203,7 +1209,7 @@ jobs:
         # GTK3/PyGObject need no pip install here (unlike Linux) - the
         # --system-site-packages venv above sees Homebrew's `gi` directly.
         # --ignore-installed keeps every other dependency in the venv at
-        # pyproject.toml's version instead of reusing Homebrew's copy.
+        # uv.lock's version instead of reusing Homebrew's copy.
         run: pip install --ignore-installed .[spellcheck,termbase] --group test
 
       - name: Compile-check all Python files
@@ -1320,7 +1326,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/Library/Caches/pip
-          key: pip-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('pyproject.toml') }}
+          key: pip-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('pyproject.toml', 'uv.lock') }}
+
+      - uses: astral-sh/setup-uv@v10.4.0
+        # build_standalone.sh and build_dmg.sh take uv.lock's versions.
+        with:
+          version: "0.13.10"
 
       - name: Hash the libraries PyInstaller will collect
         id: bincache
@@ -1350,7 +1361,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/Library/Application Support/pyinstaller
-          key: pyinstaller-${{ runner.os }}-${{ matrix.arch }}-${{ steps.bincache.outputs.hash }}-${{ hashFiles('pyproject.toml', 'devsupport/packaging/macos/build_standalone.sh') }}
+          key: pyinstaller-${{ runner.os }}-${{ matrix.arch }}-${{ steps.bincache.outputs.hash }}-${{ hashFiles('pyproject.toml', 'uv.lock', 'devsupport/packaging/macos/build_standalone.sh') }}
 
       - name: Build self-contained .app bundle
         env:
