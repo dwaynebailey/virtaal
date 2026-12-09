@@ -219,7 +219,7 @@ can see packages Virtaal doesn't depend on (PyInstaller may bundle
 them); the second signs it with
 the hardened runtime; the third wraps it into ``dist/Virtaal.dmg``
 (settings in ``devsupport/packaging/macos/dmgbuild-settings.py``).
-CI's ``build-macos-app`` job runs these same scripts and uploads the
+CI's ``build-macos-app`` job runs these same  scripts and uploads the
 results as workflow artifacts, on every push and merge-queue run, and
 on pull requests that change macOS packaging files (``macos-scope`` in
 ``ci.yml`` lists them).
