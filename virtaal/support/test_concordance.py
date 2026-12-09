@@ -250,3 +250,48 @@ def test_is_plain(phrase, langs, plain):
 def test_concordance_finds_what_the_tm_matches_past_case(stored, phrase, lang):
     assert textfold.case_only_difference(stored, phrase, lang)
     assert Query(phrase, langs={'source': lang}).find(stored, lang) is not None
+
+
+DOTTED_I = 'İ'
+DECOMPOSED_I = 'İ'
+
+
+@pytest.mark.parametrize('lang', ['tr', 'az'])
+@pytest.mark.parametrize(
+    'phrase', ['istanbul', 'İSTANBUL', DOTTED_I + 'stanbul', DECOMPOSED_I + 'stanbul']
+)
+@pytest.mark.parametrize('text', [DOTTED_I + 'stanbul', DECOMPOSED_I + 'stanbul'])
+def test_a_composed_or_decomposed_dotted_capital_i_is_found_in_turkish(lang, phrase, text):
+    hit = Query(phrase, langs={'source': lang, 'target': 'en'}).find(text, lang)
+
+    assert hit.spans == ((0, len(text)),)
+
+
+def test_a_hit_ending_in_a_decomposed_dotted_capital_i_covers_its_dot():
+    text = 'ALI' + '̇ BEY'
+
+    hit = Query('ali', langs={'source': 'tr'}).find(text, 'tr')
+
+    assert [text[a:b] for a, b in hit.spans] == ['ALİ']
+
+
+@pytest.mark.parametrize(
+    'text',
+    ['Ị̇stanbul', 'Ị̇stanbul', 'Ị̇stanbul', DOTTED_I + '̣stanbul'],
+)
+def test_a_dotted_capital_i_with_another_mark_folds_in_any_order(text):
+    hit = Query('ịstanbul', langs={'source': 'tr'}).find(text, 'tr')
+
+    assert hit.spans == ((0, len(text)),)
+
+
+def test_a_dot_after_another_mark_above_stays_a_dot():
+    assert Query('istanbul', langs={'source': 'tr'}).find('Í̇stanbul', 'tr') is None
+    assert Query('ı́̇stanbul', langs={'source': 'tr'}).find('Í̇stanbul', 'tr')
+
+
+@pytest.mark.parametrize('text', [DOTTED_I + 'stanbul', DECOMPOSED_I + 'stanbul'])
+def test_a_dotted_capital_i_folds_as_before_outside_turkish(text):
+    assert Query('istanbul', langs={'source': 'en'}).find(text, 'en') is None
+    hit = Query('i̇stanbul', langs={'source': 'en'}).find(text, 'en')
+    assert hit.spans == ((0, len(text)),)
