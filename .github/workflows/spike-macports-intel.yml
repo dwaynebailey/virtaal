@@ -1,0 +1,227 @@
+# Throwaway spike for #5216 (fork only, never for upstream): build the
+# x86_64 app with MacPorts and measure what it costs.
+#   intel:   macos-15-intel, MacPorts native x86_64.
+#   rosetta: macos-15 (arm64), MacPorts with build_arch x86_64 under
+#            Rosetta 2, for after GitHub's Intel runners go.
+name: Spike - MacPorts Intel
+
+on:
+  push:
+    branches: [spike/macports-intel]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  MACPORTS_VERSION: "2.12.7"
+  PORTS: >-
+    python314 py314-gobject3 py314-cairo gtk3 gtk-osx-application-gtk3
+    gobject-introspection gettext gettext-tools-libs enchant2 hunspell
+    gtkspell3 adwaita-icon-theme librsvg groff pkgconfig
+
+jobs:
+  spike:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - leg: intel
+            runner: macos-15-intel
+          - leg: rosetta
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Runner image
+        run: |
+          echo "image: ${ImageOS:-?} ${ImageVersion:-?}; arch $(uname -m); macOS $(sw_vers -productVersion)" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p spike-out
+          { echo "== /usr/local/lib (runner Homebrew)"; ls /usr/local/lib 2>/dev/null | head -100
+            echo "== brew list"; brew list --versions 2>/dev/null; } > spike-out/runner-homebrew.txt
+
+      - name: Rosetta 2
+        if: matrix.leg == 'rosetta'
+        run: |
+          arch -x86_64 /usr/bin/true || sudo softwareupdate --install-rosetta --agree-to-license
+          arch -x86_64 /usr/bin/true && echo "rosetta: ok" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Install MacPorts
+        run: |
+          start=$SECONDS
+          pkg="MacPorts-$MACPORTS_VERSION-15-Sequoia.pkg"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/$pkg" \
+            "https://github.com/macports/macports-base/releases/download/v$MACPORTS_VERSION/$pkg"
+          shasum -a 256 "$RUNNER_TEMP/$pkg" | tee spike-out/pkg-sha256.txt
+          sudo installer -pkg "$RUNNER_TEMP/$pkg" -target /
+          echo "-x11 +quartz" | sudo tee -a /opt/local/etc/macports/variants.conf
+          if [ "${{ matrix.leg }}" = rosetta ]; then
+            echo "build_arch x86_64" | sudo tee -a /opt/local/etc/macports/macports.conf
+          fi
+          echo "/opt/local/sbin" >> "$GITHUB_PATH"
+          echo "/opt/local/bin" >> "$GITHUB_PATH"
+          sudo /opt/local/bin/port -N selfupdate
+          /opt/local/bin/port version
+          echo "macports install + selfupdate: $(( (SECONDS-start)/60 )) min" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Restore built archives (cache test)
+        id: restore
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/mp-archives.tar
+          key: spike-macports-${{ matrix.leg }}-${{ github.run_id }}
+          restore-keys: spike-macports-${{ matrix.leg }}-
+
+      - name: Unpack restored archives
+        if: steps.restore.outputs.cache-matched-key != ''
+        run: |
+          sudo tar -xf "$RUNNER_TEMP/mp-archives.tar" -C /opt/local/var/macports
+          echo "restored archives from ${{ steps.restore.outputs.cache-matched-key }}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Install ports
+        id: ports
+        continue-on-error: true
+        run: |
+          start=$SECONDS
+          read -ra ports <<<"$PORTS"
+          sudo /opt/local/bin/port -N install "${ports[@]}" 2>&1 | tee spike-out/port-install.log
+          echo "port install: $(( (SECONDS-start)/60 )) min" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Measure the install
+        if: always()
+        run: |
+          log=spike-out/port-install.log
+          grep -E -- '--->  Building ' "$log" | awk '{print $3}' | sort -u > spike-out/built-from-source.txt || true
+          grep -E -- '--->  Fetching archive for ' "$log" | awk '{print $5}' | sort -u > spike-out/from-archive.txt || true
+          port -q installed > spike-out/installed.txt 2>/dev/null || true
+          {
+            echo "from archive: $(wc -l < spike-out/from-archive.txt), built from source: $(wc -l < spike-out/built-from-source.txt)"
+            echo "built from source: $(tr '\n' ' ' < spike-out/built-from-source.txt)"
+            echo "/opt/local: $(sudo du -sh /opt/local | cut -f1); archives: $(sudo du -sh /opt/local/var/macports/software 2>/dev/null | cut -f1)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo "== libgettextpo"; port contents gettext-tools-libs gettext 2>/dev/null | grep -i gettextpo
+            echo "== minos"
+            for f in /opt/local/lib/libgtk-3.0.dylib /opt/local/lib/libcairo.2.dylib /opt/local/lib/libpango-1.0.0.dylib \
+                     /opt/local/lib/libglib-2.0.0.dylib /opt/local/lib/libepoxy.0.dylib /opt/local/lib/librsvg-2.2.dylib \
+                     /opt/local/lib/libgtkmacintegration-gtk3.4.dylib /opt/local/lib/libgettextpo.0.dylib \
+                     /opt/local/Library/Frameworks/Python.framework/Versions/3.14/Python; do
+              [ -e "$f" ] || { echo "$f: missing"; continue; }
+              echo "$f: $(lipo -archs "$f") minos $(otool -l "$f" | awk '/LC_BUILD_VERSION/{b=1} b&&/minos/{print $2; exit}')"
+            done
+            echo "== typelibs"; ls /opt/local/lib/girepository-1.0/ 2>/dev/null
+            echo "== gtk-mac-integration catalogs"; ls /opt/local/share/locale/*/LC_MESSAGES/ 2>/dev/null | grep -i -m5 mac
+          } > spike-out/libs.txt 2>&1
+          cat spike-out/libs.txt
+          grep minos spike-out/libs.txt | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Save built archives (cache test)
+        if: steps.ports.outcome == 'success'
+        run: sudo tar -cf "$RUNNER_TEMP/mp-archives.tar" -C /opt/local/var/macports software && ls -lh "$RUNNER_TEMP/mp-archives.tar"
+
+      - uses: actions/cache/save@v6
+        if: steps.ports.outcome == 'success'
+        with:
+          path: ${{ runner.temp }}/mp-archives.tar
+          key: spike-macports-${{ matrix.leg }}-${{ github.run_id }}
+
+      - name: GTK smoke test
+        if: steps.ports.outcome == 'success'
+        continue-on-error: true
+        run: |
+          /opt/local/bin/python3.14 -c "import platform, gi; gi.require_version('Gtk', '3.0'); gi.require_version('GtkosxApplication', '1.0'); from gi.repository import Gtk, GtkosxApplication; print(platform.machine(), Gtk.get_major_version(), Gtk.get_minor_version(), Gtk.get_micro_version())" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        if: steps.ports.outcome == 'success'
+        with:
+          version: "0.13.10"
+          enable-cache: false
+
+      - name: Shim brew to MacPorts (spike only)
+        # The packaging scripts call brew; PR 1 replaces that. Also lets
+        # the spec keep libgettextpo's /opt/local dependencies.
+        if: steps.ports.outcome == 'success'
+        run: |
+          mkdir -p "$RUNNER_TEMP/shim"
+          cat > "$RUNNER_TEMP/shim/brew" <<'EOF'
+          #!/bin/bash
+          case "$1" in
+            --prefix) echo /opt/local ;;
+            list)
+              shift; [ "${1:-}" = --versions ] && shift
+              [ $# -eq 0 ] && { port -q installed; exit 0; }
+              for p in "$@"; do [ "$p" = glib ] && p=glib2; port -q installed "$p" | awk '{print $1, $2}'; done ;;
+            *) echo "brew shim: unsupported: $*" >&2; exit 1 ;;
+          esac
+          EOF
+          chmod +x "$RUNNER_TEMP/shim/brew"
+          echo "$RUNNER_TEMP/shim" >> "$GITHUB_PATH"
+          sed -i '' 's|startswith(("/opt/homebrew/", "/usr/local/"))|startswith(("/opt/local/",))|' devsupport/packaging/macos/virtaal.spec
+          grep -n 'startswith(("/opt/local/",))' devsupport/packaging/macos/virtaal.spec
+
+      - name: Build the app
+        id: build
+        if: steps.ports.outcome == 'success'
+        continue-on-error: true
+        env:
+          VIRTAAL_BUILD_PYTHON: /opt/local/bin/python3.14
+        run: |
+          start=$SECONDS
+          arch -x86_64 /bin/bash devsupport/packaging/macos/build_standalone.sh 2>&1 | tee spike-out/build.log
+          echo "app build: $(( (SECONDS-start)/60 )) min" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the app
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        run: |
+          r() { if "$@" >> spike-out/checks.txt 2>&1; then echo "ok: $*"; else echo "FAIL: $*"; fi | tee -a "$GITHUB_STEP_SUMMARY"; }
+          r lipo -archs dist/Virtaal.app/Contents/MacOS/virtaal
+          r python3 devsupport/packaging/macos/minimum_macos.py --check dist/Virtaal.app
+          # No absolute load path into a package manager may remain.
+          find dist/Virtaal.app -type f \( -name '*.dylib' -o -name '*.so' -o -perm +111 \) -exec sh -c 'file "$1" | grep -q Mach-O && otool -L "$1" | tail -n +2 | grep -E "/opt/local|/usr/local|/opt/homebrew" | sed "s|^|$1: |"' _ {} \; > spike-out/abs-load-paths.txt
+          r test ! -s spike-out/abs-load-paths.txt
+          devsupport/packaging/macos/codesign_app.sh >> spike-out/checks.txt 2>&1 || echo "FAIL: codesign" | tee -a "$GITHUB_STEP_SUMMARY"
+          dist/Virtaal.app/Contents/MacOS/virtaal devsupport/testfiles/checks.po > spike-out/bundle-launch.log 2>&1 &
+          PID=$!; sleep 8
+          if kill -0 "$PID" 2>/dev/null; then echo "ok: launch" ; kill "$PID"; else echo "FAIL: launch"; fi | tee -a "$GITHUB_STEP_SUMMARY"
+          pkill -f virtaal.support.tmserver || true
+          dist/Virtaal.app/Contents/MacOS/virtaal --run-module virtaal.support.gettextpo spike-out/gettextpo.txt >> spike-out/checks.txt 2>&1 || true
+          r grep -q "^library: .*/Virtaal.app/" spike-out/gettextpo.txt
+          r grep -q "^message: die Anzahl der Formatspezifikationen" spike-out/gettextpo.txt
+          dist/Virtaal.app/Contents/MacOS/virtaal --run-module virtaal.support.enchant_compat en_GB spike-out/enchant.txt >> spike-out/checks.txt 2>&1 || true
+          r grep -q "^gtkspell: ok$" spike-out/enchant.txt
+          r grep -q "^marked: tset$" spike-out/enchant.txt
+          r devsupport/packaging/macos/check_font_coverage.sh dist/Virtaal.app
+          find dist/Virtaal.app -type f | sed 's|^dist/||' | sort > spike-out/app-files.txt
+          echo "app: $(du -sh dist/Virtaal.app | cut -f1), $(wc -l < spike-out/app-files.txt) files" | tee -a "$GITHUB_STEP_SUMMARY"
+          ditto -c -k --sequesterRsrc --keepParent dist/Virtaal.app spike-out/Virtaal-macports-${{ matrix.leg }}.zip
+
+      - name: Pinned ports tree cost (D3)
+        # A fixed macports-ports commit as the port source needs a
+        # portindex run; time it.
+        if: matrix.leg == 'intel' && always()
+        continue-on-error: true
+        timeout-minutes: 45
+        run: |
+          start=$SECONDS
+          git init -q "$RUNNER_TEMP/ports" && cd "$RUNNER_TEMP/ports"
+          git fetch -q --depth 1 https://github.com/macports/macports-ports.git master
+          git checkout -q FETCH_HEAD
+          echo "ports commit: $(git rev-parse HEAD), clone $(( (SECONDS-start)/60 )) min, $(du -sh . | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          start=$SECONDS
+          portindex > /dev/null
+          echo "portindex: $(( (SECONDS-start)/60 )) min" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: spike-${{ matrix.leg }}
+          path: spike-out/
+          retention-days: 14
