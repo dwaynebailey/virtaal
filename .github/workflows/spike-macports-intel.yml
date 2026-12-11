@@ -187,6 +187,11 @@ jobs:
             sudo ln -s libpixbufloader-svg.so "$loaders/libpixbufloader_svg.so"
             echo "svg loader: MacPorts names it libpixbufloader-svg.so" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+          # gtk-osx-application-gtk3's typelib and .gir sit in private
+          # dirs; PyInstaller's gi hook reads .gir only from share/gir-1.0.
+          sudo ln -sf /opt/local/lib/gtkmacintegration-gtk3/girepository-1.0/GtkosxApplication-1.0.typelib /opt/local/lib/girepository-1.0/
+          sudo ln -sf /opt/local/share/gtkmacintegration-gtk3/gir-1.0/GtkosxApplication-1.0.gir /opt/local/share/gir-1.0/
+          echo "GI_TYPELIB_PATH=" >> "$GITHUB_ENV"
           # MacPorts keeps gtk-mac-integration's catalogs in its own dir.
           mkdir -p "$RUNNER_TEMP/gtkmac/share"
           ln -s /opt/local/share/gtkmacintegration-gtk3/locale "$RUNNER_TEMP/gtkmac/share/locale"
@@ -229,6 +234,10 @@ jobs:
           r grep -q "^marked: tset$" spike-out/enchant.txt
           r devsupport/packaging/macos/check_font_coverage.sh dist/Virtaal.app
           find dist/Virtaal.app -type f | sed 's|^dist/||' | sort > spike-out/app-files.txt
+          r grep -q "GtkosxApplication-1.0.typelib" spike-out/app-files.txt
+          r grep -q "libgtkmacintegration-gtk3" spike-out/app-files.txt
+          r grep -q "gtk-mac-integration.mo" spike-out/app-files.txt
+          r test ! -s spike-out/bundle-launch.log
           echo "app: $(du -sh dist/Virtaal.app | cut -f1), $(wc -l < spike-out/app-files.txt) files" | tee -a "$GITHUB_STEP_SUMMARY"
           ditto -c -k --sequesterRsrc --keepParent dist/Virtaal.app spike-out/Virtaal-macports-${{ matrix.leg }}.zip
 
