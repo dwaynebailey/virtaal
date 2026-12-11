@@ -1,0 +1,152 @@
+# Throwaway spike (fork only, never for upstream): can MacPorts build the
+# Intel app for an older macOS than the runner's? macosx_deployment_target
+# 12.0 on macos-15-intel: are archives still used, how long a cold build
+# takes, and what minimum the app ends up declaring.
+name: Spike - MacPorts macOS 12 target
+
+on:
+  push:
+    branches: [spike/macports-macos12]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TARGET: "12.0"
+  VIRTAAL_MACOS_PACKAGES: macports
+  MACPORTS_VERSION: "2.12.7"
+  MACPORTS_PKG_SHA256: 87b2e87ed7adc4aca947b42eb7ff991614cc0edfccb486237f2bbc75f28aae63
+  MACPORTS_PORTS_COMMIT: a8caf1b14168e3bd39ab8031beb2a87be47c1989
+  MACPORTS_PORTS: >-
+    python314 py314-gobject3 py314-cairo gtk3 gtk-osx-application-gtk3
+    gobject-introspection gettext gettext-tools-libs enchant2 hunspell
+    gtkspell3 adwaita-icon-theme librsvg groff pkgconfig curl-ca-bundle
+
+jobs:
+  spike:
+    runs-on: macos-15-intel
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Install MacPorts (target ${{ env.TARGET }})
+        run: |
+          mkdir -p spike-out
+          echo "image: ${ImageOS:-?} ${ImageVersion:-?}; macOS $(sw_vers -productVersion)" | tee -a "$GITHUB_STEP_SUMMARY"
+          pkg="MacPorts-$MACPORTS_VERSION-15-Sequoia.pkg"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/$pkg" \
+            "https://github.com/macports/macports-base/releases/download/v$MACPORTS_VERSION/$pkg"
+          echo "$MACPORTS_PKG_SHA256  $RUNNER_TEMP/$pkg" | shasum -a 256 -c -
+          sudo installer -pkg "$RUNNER_TEMP/$pkg" -target /
+          echo "-x11 +quartz" | sudo tee -a /opt/local/etc/macports/variants.conf
+          echo "macosx_deployment_target $TARGET" | sudo tee -a /opt/local/etc/macports/macports.conf
+          sudo /opt/local/bin/port -N selfupdate
+          /opt/local/bin/port version
+          echo /opt/local/bin >> "$GITHUB_PATH"
+
+      - name: Install ports
+        id: ports
+        continue-on-error: true
+        timeout-minutes: 330
+        run: |
+          start=$SECONDS
+          read -ra ports <<<"$MACPORTS_PORTS"
+          sudo /opt/local/bin/port -N install "${ports[@]}" 2>&1 | tee spike-out/port-install.log
+          echo "port install: $(( (SECONDS-start)/60 )) min" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Measure
+        if: always()
+        run: |
+          set +e +o pipefail
+          log=spike-out/port-install.log
+          touch "$log"
+          grep -E -- '--->  Building ' "$log" | awk '{print $3}' | sort -u > spike-out/built.txt
+          grep -E -- '--->  Fetching archive for ' "$log" | awk '{print $5}' | sort -u > spike-out/fetched.txt
+          grep -E -- 'Archive not available' "$log" | awk '{print $6}' | sort -u > spike-out/no-archive.txt
+          port -q installed > spike-out/installed.txt 2>/dev/null
+          {
+            echo "archive fetch attempted: $(wc -l < spike-out/fetched.txt), not available: $(wc -l < spike-out/no-archive.txt), built: $(wc -l < spike-out/built.txt), installed: $(wc -l < spike-out/installed.txt)"
+            echo "last build line: $(grep -E -- '--->  (Building|Installing|Activating) ' "$log" | tail -1)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          for f in /opt/local/lib/libgtk-3.0.dylib /opt/local/lib/libcairo.2.dylib /opt/local/lib/libglib-2.0.0.dylib \
+                   /opt/local/lib/librsvg-2.2.dylib /opt/local/lib/libgettextpo.0.dylib /opt/local/lib/libssl.3.dylib \
+                   /opt/local/Library/Frameworks/Python.framework/Versions/3.14/Python; do
+            [ -e "$f" ] || { echo "$f: missing"; continue; }
+            echo "$f: minos $(otool -l "$f" | awk '/LC_BUILD_VERSION/{b=1} b&&/minos/{print $2; exit}')"
+          done | tee spike-out/minos.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          sudo tar -cf spike-out/port-logs.tar -C /opt/local/var/macports logs 2>/dev/null
+
+      - name: Save /opt/local for a rerun
+        if: steps.ports.outcome == 'success'
+        run: |
+          sudo tar -cpf "$RUNNER_TEMP/opt-local.tar" -C / \
+            --exclude opt/local/var/macports/software --exclude opt/local/var/macports/sources \
+            --exclude opt/local/var/macports/build --exclude opt/local/var/macports/distfiles \
+            --exclude opt/local/var/macports/logs opt/local
+          ls -lh "$RUNNER_TEMP/opt-local.tar" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/cache/save@v6
+        if: steps.ports.outcome == 'success'
+        with:
+          path: ${{ runner.temp }}/opt-local.tar
+          key: spike-macports-macos12-${{ github.run_id }}
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        if: steps.ports.outcome == 'success'
+        with:
+          version: "0.13.14"
+          enable-cache: false
+
+      - name: Build the app
+        id: build
+        if: steps.ports.outcome == 'success'
+        continue-on-error: true
+        env:
+          VIRTAAL_BUILD_PYTHON: /opt/local/bin/python3.14
+          MACOSX_DEPLOYMENT_TARGET: ${{ env.TARGET }}
+        run: |
+          sudo ln -sf /opt/local/lib/gtkmacintegration-gtk3/girepository-1.0/GtkosxApplication-1.0.typelib /opt/local/lib/girepository-1.0/
+          sudo ln -sf /opt/local/share/gtkmacintegration-gtk3/gir-1.0/GtkosxApplication-1.0.gir /opt/local/share/gir-1.0/
+          start=$SECONDS
+          devsupport/packaging/macos/build_standalone.sh 2>&1 | tee spike-out/build.log
+          echo "app build: $(( (SECONDS-start)/60 )) min" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the app
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        run: |
+          r() { if "$@" >> spike-out/checks.txt 2>&1; then echo "ok: $*"; else echo "FAIL: $*"; fi | tee -a "$GITHUB_STEP_SUMMARY"; }
+          python3 devsupport/packaging/macos/minimum_macos.py --check dist/Virtaal.app 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          # Every bundled Mach-O's minos, highest first.
+          find dist/Virtaal.app -type f \( -name '*.dylib' -o -name '*.so' -o -perm +111 \) | while read -r f; do
+            file "$f" | grep -q Mach-O || continue
+            m=$(otool -l "$f" | awk '/LC_BUILD_VERSION/{b=1} b&&/minos/{print $2; exit}')
+            [ -z "$m" ] && m=$(otool -l "$f" | awk '/LC_VERSION_MIN_MACOSX/{b=1} b&&/version/{print $2; exit}')
+            echo "${m:-none} ${f#dist/}"
+          done | sort -t. -k1,1nr -k2,2nr > spike-out/bundle-minos.txt
+          echo "highest minos in bundle:" | tee -a "$GITHUB_STEP_SUMMARY"
+          head -8 spike-out/bundle-minos.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          r grep -q "GtkosxApplication-1.0.typelib" <(find dist/Virtaal.app -name 'GtkosxApplication-1.0.typelib')
+          devsupport/packaging/macos/codesign_app.sh >> spike-out/checks.txt 2>&1 || echo "FAIL: codesign" | tee -a "$GITHUB_STEP_SUMMARY"
+          dist/Virtaal.app/Contents/MacOS/virtaal devsupport/testfiles/checks.po > spike-out/launch.log 2>&1 &
+          PID=$!; sleep 8
+          if kill -0 "$PID" 2>/dev/null; then echo "ok: launch"; kill "$PID"; else echo "FAIL: launch"; fi | tee -a "$GITHUB_STEP_SUMMARY"
+          pkill -f virtaal.support.tmserver || true
+          dist/Virtaal.app/Contents/MacOS/virtaal --run-module virtaal.support.enchant_compat en_GB spike-out/enchant.txt >> spike-out/checks.txt 2>&1 || true
+          r grep -q "^marked: tset$" spike-out/enchant.txt
+          dist/Virtaal.app/Contents/MacOS/virtaal --run-module virtaal.support.gettextpo spike-out/gettextpo.txt >> spike-out/checks.txt 2>&1 || true
+          r grep -q "^library: .*/Virtaal.app/" spike-out/gettextpo.txt
+          ditto -c -k --sequesterRsrc --keepParent dist/Virtaal.app spike-out/Virtaal-macos12-x86_64.zip
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: spike-macos12
+          path: spike-out/
+          retention-days: 14
