@@ -30,8 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - leg: intel
-            runner: macos-15-intel
+          # Legs to run on this push (the intel leg is in run 48687699863).
           - leg: rosetta
             runner: macos-15
     runs-on: ${{ matrix.runner }}
@@ -45,8 +44,8 @@ jobs:
         run: |
           echo "image: ${ImageOS:-?} ${ImageVersion:-?}; arch $(uname -m); macOS $(sw_vers -productVersion)" | tee -a "$GITHUB_STEP_SUMMARY"
           mkdir -p spike-out
-          { echo "== /usr/local/lib (runner Homebrew)"; ls /usr/local/lib 2>/dev/null | head -100
-            echo "== brew list"; brew list --versions 2>/dev/null; } > spike-out/runner-homebrew.txt
+          { echo "== /usr/local/lib (runner Homebrew)"; ls /usr/local/lib /opt/homebrew/lib 2>/dev/null | head -200 || true
+            echo "== brew list"; brew list --versions 2>/dev/null || true; } > spike-out/runner-homebrew.txt
 
       - name: Rosetta 2
         if: matrix.leg == 'rosetta'
@@ -98,6 +97,8 @@ jobs:
       - name: Measure the install
         if: always()
         run: |
+          set +e +o pipefail
+          touch spike-out/port-install.log
           log=spike-out/port-install.log
           grep -E -- '--->  Building ' "$log" | awk '{print $3}' | sort -u > spike-out/built-from-source.txt || true
           grep -E -- '--->  Fetching archive for ' "$log" | awk '{print $5}' | sort -u > spike-out/from-archive.txt || true
