@@ -37,7 +37,10 @@ import glob, os, sys
 import cairo, gi
 for mod, dist in ((gi, "PyGObject"), (cairo, "pycairo")):
     site = os.path.dirname(mod.__path__[0])
-    for src in [mod.__path__[0], *glob.glob(os.path.join(site, dist + "-*.dist-info"))]:
+    # Wheel builds name the metadata in lower case (pygobject-*).
+    meta = [os.path.join(site, n) for n in os.listdir(site)
+            if n.lower().startswith(dist.lower() + "-") and n.endswith(".dist-info")]
+    for src in [mod.__path__[0], *meta]:
         os.symlink(src, os.path.join(sys.argv[1], os.path.basename(src)))
 EOF
 # uv.lock's versions. setup.py imports translate-toolkit to compile .mo
