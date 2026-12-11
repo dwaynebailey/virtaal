@@ -22,7 +22,7 @@ env:
   PORTS: >-
     python314 py314-gobject3 py314-cairo gtk3 gtk-osx-application-gtk3
     gobject-introspection gettext gettext-tools-libs enchant2 hunspell
-    gtkspell3 adwaita-icon-theme librsvg groff pkgconfig
+    gtkspell3 adwaita-icon-theme librsvg groff pkgconfig curl-ca-bundle
 
 jobs:
   spike:
@@ -30,9 +30,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Legs to run on this push (rosetta is in run 48688974518).
           - leg: intel
             runner: macos-15-intel
+          - leg: rosetta
+            runner: macos-15
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 340
     steps:
@@ -68,6 +69,13 @@ jobs:
           echo "/opt/local/sbin" >> "$GITHUB_PATH"
           echo "/opt/local/bin" >> "$GITHUB_PATH"
           sudo /opt/local/bin/port -N selfupdate
+          # Overlay ports (gtk-osx-application with a typelib) ahead of
+          # the default tree.
+          overlay="$GITHUB_WORKSPACE/.github/spike-ports"
+          (cd "$overlay" && sudo /opt/local/bin/portindex)
+          { echo "file://$overlay"; cat /opt/local/etc/macports/sources.conf; } > "$RUNNER_TEMP/sources.conf"
+          sudo cp "$RUNNER_TEMP/sources.conf" /opt/local/etc/macports/sources.conf
+          grep -v '^#' /opt/local/etc/macports/sources.conf | grep .
           /opt/local/bin/port version
           echo "macports install + selfupdate: $(( (SECONDS-start)/60 )) min" | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -119,6 +127,7 @@ jobs:
             done
             echo "== typelibs"; ls /opt/local/lib/girepository-1.0/ 2>/dev/null
             echo "== gtk-osx-application files"; port contents gtk-osx-application-gtk3 gtk-osx-application-common-gtk3
+            echo "== installed from"; port -q installed gtk-osx-application-gtk3
           } > spike-out/libs.txt 2>&1
           cat spike-out/libs.txt
           grep minos spike-out/libs.txt | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
@@ -154,7 +163,7 @@ jobs:
           cat > "$RUNNER_TEMP/shim/brew" <<'EOF'
           #!/bin/bash
           case "$1" in
-            --prefix) echo /opt/local ;;
+            --prefix) [ "${2:-}" = gtk-mac-integration ] && echo "$GTKMAC_PREFIX" || echo /opt/local ;;
             list)
               shift; [ "${1:-}" = --versions ] && shift
               [ $# -eq 0 ] && { port -q installed; exit 0; }
@@ -163,6 +172,10 @@ jobs:
           esac
           EOF
           chmod +x "$RUNNER_TEMP/shim/brew"
+          # MacPorts keeps gtk-mac-integration's catalogs in its own dir.
+          mkdir -p "$RUNNER_TEMP/gtkmac/share"
+          ln -s /opt/local/share/gtkmacintegration-gtk3/locale "$RUNNER_TEMP/gtkmac/share/locale"
+          echo "GTKMAC_PREFIX=$RUNNER_TEMP/gtkmac" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/shim" >> "$GITHUB_PATH"
           sed -i '' 's|startswith(("/opt/homebrew/", "/usr/local/"))|startswith(("/opt/local/",))|' devsupport/packaging/macos/virtaal.spec
           grep -n 'startswith(("/opt/local/",))' devsupport/packaging/macos/virtaal.spec
