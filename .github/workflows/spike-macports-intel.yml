@@ -54,9 +54,32 @@ jobs:
           arch -x86_64 /usr/bin/true || sudo softwareupdate --install-rosetta --agree-to-license
           arch -x86_64 /usr/bin/true && echo "rosetta: ok" | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Restore /opt/local (cache test)
+        id: restore
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/opt-local.tar
+          key: spike-optlocal-${{ matrix.leg }}-${{ github.run_id }}
+          restore-keys: spike-optlocal-${{ matrix.leg }}-
+
+      - name: Unpack /opt/local
+        if: steps.restore.outputs.cache-matched-key != ''
+        run: |
+          start=$SECONDS
+          sudo tar -xpf "$RUNNER_TEMP/opt-local.tar" -C /
+          echo "restored /opt/local from ${{ steps.restore.outputs.cache-matched-key }} in $(( SECONDS-start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Install MacPorts
         run: |
           start=$SECONDS
+          if [ -x /opt/local/bin/port ]; then
+            echo "/opt/local/sbin" >> "$GITHUB_PATH"
+            echo "/opt/local/bin" >> "$GITHUB_PATH"
+            echo "GI_TYPELIB_PATH=/opt/local/lib/gtkmacintegration-gtk3/girepository-1.0" >> "$GITHUB_ENV"
+            echo "XDG_DATA_DIRS=/opt/local/share/gtkmacintegration-gtk3:/opt/local/share" >> "$GITHUB_ENV"
+            echo "MacPorts restored: no install, no selfupdate"
+            exit 0
+          fi
           pkg="MacPorts-$MACPORTS_VERSION-15-Sequoia.pkg"
           curl -fsSL --retry 5 -o "$RUNNER_TEMP/$pkg" \
             "https://github.com/macports/macports-base/releases/download/v$MACPORTS_VERSION/$pkg"
@@ -76,20 +99,6 @@ jobs:
           /opt/local/bin/port version
           echo "macports install + selfupdate: $(( (SECONDS-start)/60 )) min" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Restore built archives (cache test)
-        id: restore
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ runner.temp }}/mp-archives.tar
-          key: spike-macports-${{ matrix.leg }}-${{ github.run_id }}
-          restore-keys: spike-macports-${{ matrix.leg }}-
-
-      - name: Unpack restored archives
-        if: steps.restore.outputs.cache-matched-key != ''
-        run: |
-          sudo tar -xf "$RUNNER_TEMP/mp-archives.tar" -C /opt/local/var/macports
-          echo "restored archives from ${{ steps.restore.outputs.cache-matched-key }}" | tee -a "$GITHUB_STEP_SUMMARY"
-
       - name: Install ports
         id: ports
         continue-on-error: true
@@ -108,6 +117,7 @@ jobs:
           grep -E -- '--->  Building ' "$log" | awk '{print $3}' | sort -u > spike-out/built-from-source.txt || true
           grep -E -- '--->  Fetching archive for ' "$log" | awk '{print $5}' | sort -u > spike-out/from-archive.txt || true
           port -q installed > spike-out/installed.txt 2>/dev/null || true
+          sudo tar -cf spike-out/port-logs.tar -C /opt/local/var/macports logs 2>/dev/null
           {
             echo "from archive: $(wc -l < spike-out/from-archive.txt), built from source: $(wc -l < spike-out/built-from-source.txt)"
             echo "built from source: $(tr '\n' ' ' < spike-out/built-from-source.txt)"
@@ -128,15 +138,18 @@ jobs:
           cat spike-out/libs.txt
           grep minos spike-out/libs.txt | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
 
-      - name: Save built archives (cache test)
-        if: steps.ports.outcome == 'success'
-        run: sudo tar -cf "$RUNNER_TEMP/mp-archives.tar" -C /opt/local/var/macports software && ls -lh "$RUNNER_TEMP/mp-archives.tar"
+      - name: Pack /opt/local (cache test)
+        if: steps.ports.outcome == 'success' && steps.restore.outputs.cache-matched-key == ''
+        run: |
+          start=$SECONDS
+          sudo tar -cpf "$RUNNER_TEMP/opt-local.tar" -C / opt/local
+          echo "packed /opt/local: $(ls -lh "$RUNNER_TEMP/opt-local.tar" | awk '{print $5}') in $(( SECONDS-start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/cache/save@v6
-        if: steps.ports.outcome == 'success'
+        if: steps.ports.outcome == 'success' && steps.restore.outputs.cache-matched-key == ''
         with:
-          path: ${{ runner.temp }}/mp-archives.tar
-          key: spike-macports-${{ matrix.leg }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/opt-local.tar
+          key: spike-optlocal-${{ matrix.leg }}-${{ github.run_id }}
 
       - name: GTK smoke test
         if: steps.ports.outcome == 'success'
@@ -168,6 +181,12 @@ jobs:
           esac
           EOF
           chmod +x "$RUNNER_TEMP/shim/brew"
+          loaders=/opt/local/lib/gdk-pixbuf-2.0/2.10.0/loaders
+          ls "$loaders" | tee spike-out/pixbuf-loaders.txt
+          if [ ! -e "$loaders/libpixbufloader_svg.so" ] && [ -e "$loaders/libpixbufloader-svg.so" ]; then
+            sudo ln -s libpixbufloader-svg.so "$loaders/libpixbufloader_svg.so"
+            echo "svg loader: MacPorts names it libpixbufloader-svg.so" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           # MacPorts keeps gtk-mac-integration's catalogs in its own dir.
           mkdir -p "$RUNNER_TEMP/gtkmac/share"
           ln -s /opt/local/share/gtkmacintegration-gtk3/locale "$RUNNER_TEMP/gtkmac/share/locale"
