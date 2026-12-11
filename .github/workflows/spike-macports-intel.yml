@@ -69,13 +69,10 @@ jobs:
           echo "/opt/local/sbin" >> "$GITHUB_PATH"
           echo "/opt/local/bin" >> "$GITHUB_PATH"
           sudo /opt/local/bin/port -N selfupdate
-          # Overlay ports (gtk-osx-application with a typelib) ahead of
-          # the default tree.
-          overlay="$GITHUB_WORKSPACE/.github/spike-ports"
-          (cd "$overlay" && sudo /opt/local/bin/portindex)
-          { echo "file://$overlay"; cat /opt/local/etc/macports/sources.conf; } > "$RUNNER_TEMP/sources.conf"
-          sudo cp "$RUNNER_TEMP/sources.conf" /opt/local/etc/macports/sources.conf
-          grep -v '^#' /opt/local/etc/macports/sources.conf | grep .
+          # gtk-osx-application-gtk3 keeps its typelib and .gir in its
+          # own dirs, off the default search paths.
+          echo "GI_TYPELIB_PATH=/opt/local/lib/gtkmacintegration-gtk3/girepository-1.0" >> "$GITHUB_ENV"
+          echo "XDG_DATA_DIRS=/opt/local/share/gtkmacintegration-gtk3:/opt/local/share" >> "$GITHUB_ENV"
           /opt/local/bin/port version
           echo "macports install + selfupdate: $(( (SECONDS-start)/60 )) min" | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -127,7 +124,6 @@ jobs:
             done
             echo "== typelibs"; ls /opt/local/lib/girepository-1.0/ 2>/dev/null
             echo "== gtk-osx-application files"; port contents gtk-osx-application-gtk3 gtk-osx-application-common-gtk3
-            echo "== installed from"; port -q installed gtk-osx-application-gtk3
           } > spike-out/libs.txt 2>&1
           cat spike-out/libs.txt
           grep minos spike-out/libs.txt | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
