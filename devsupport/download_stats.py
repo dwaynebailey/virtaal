@@ -79,7 +79,12 @@ def version_key(tag):
 
 
 def github_data(csv_text):
-    rows = list(csv.DictReader(io.StringIO(csv_text)))
+    # The workflow can run more than once a day and append a second full
+    # snapshot under the same date; keep only the last row per asset per day.
+    latest = {}
+    for row in csv.DictReader(io.StringIO(csv_text)):
+        latest[(row["date"], row["tag"], row["asset"])] = row
+    rows = list(latest.values())
     if not rows:
         sys.exit("The GitHub download-stats CSV has no rows.")
     dates = sorted({row["date"] for row in rows})
